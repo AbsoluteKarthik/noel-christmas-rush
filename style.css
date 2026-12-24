@@ -13,6 +13,7 @@
   --ice: #b9dce1;
   --line: rgba(217, 182, 117, .42);
   --display: "Impact", "Arial Black", "Helvetica Neue", sans-serif;
+  --script: "Caveat", "Snell Roundhand", "Bradley Hand", "Segoe Script", "Lucida Handwriting", cursive;
   --pixel: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -1205,12 +1206,21 @@ body.is-arcade { padding: 0; overflow: hidden; }
   --tilt-y: 0deg;
   perspective: 1100px;
 }
-.title-lockup .eyebrow,
-.title-lockup .tagline {
-  text-shadow: 0 2px 6px rgba(3, 12, 9, 0.72);
-}
 .title-lockup .eyebrow {
   margin-bottom: 20px;
+  text-shadow: 0 2px 6px rgba(3, 12, 9, 0.72);
+}
+.title-lockup .tagline {
+  font: 600 clamp(18px, 2.3vw, 24px)/1.35 var(--script);
+  letter-spacing: 0.02em;
+  color: #f5edd9;
+  text-shadow: 0 2px 6px rgba(3, 12, 9, 0.72);
+}
+.cabinet-bottomline span:nth-child(2) {
+  font: 600 13px/1 var(--script);
+  letter-spacing: 0.02em;
+  color: var(--gold);
+  text-transform: none;
 }
 @keyframes logo-glow {
   0%, 100% { filter: drop-shadow(0 0 10px rgba(255, 228, 162, 0.22)); }
