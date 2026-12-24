@@ -61,6 +61,7 @@
     LEADERBOARD_LIMIT: 10,
     GHOST_KEY: "noel-ghost-best-v1",
     GHOST_SAMPLE_SECONDS: 0.1,
+    SOUND_KEY: "noel-sound-enabled-v1",
 
     // Bounded snow particles for minimal stage backdrop
     SNOW_COUNT: 36,
@@ -131,7 +132,7 @@
     "leaderboard-empty",
     "challenge-code", "apply-challenge-button", "challenge-status",
     "create-challenge-button", "challenge-share-code", "postcard-button",
-    "social-share-status", "challenge-result", "postcard-preview",
+    "social-share-status", "challenge-result", "postcard-preview", "sound-toggle",
   ]);
 
   // --------------------------------------------------------------------------
@@ -207,6 +208,71 @@
   // Cached DOM references & Canvas 2D context (private to this module)
   const dom = Object.create(null);
   let ctx = null;
+  let audioContext = null;
+  let soundEnabled = true;
+
+  function initializeSoundPreference() {
+    try {
+      const saved = window.localStorage.getItem(CONFIG.SOUND_KEY);
+      soundEnabled = saved !== "false";
+    } catch (error) { soundEnabled = true; }
+    updateSoundButton();
+  }
+
+  function updateSoundButton() {
+    const button = dom["sound-toggle"];
+    if (!button) return;
+    button.textContent = soundEnabled ? "♫ SOUND ON" : "♫ SOUND OFF";
+    button.setAttribute("aria-pressed", soundEnabled ? "true" : "false");
+  }
+
+  function ensureAudioContext() {
+    if (!soundEnabled) return null;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    try {
+      if (!audioContext) audioContext = new AudioContextClass();
+      if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+      return audioContext;
+    } catch (error) { return null; }
+  }
+
+  function playSound(effect) {
+    if (!soundEnabled) return;
+    const audio = ensureAudioContext();
+    if (!audio) return;
+    const notes = {
+      start: [523.25, 659.25],
+      collect: [880, 1174.66],
+      powerup: [659.25, 880, 1046.5],
+      hit: [220, 164.81],
+      block: [392, 523.25],
+      gameover: [392, 329.63, 261.63],
+    }[effect];
+    if (!notes) return;
+    const now = audio.currentTime;
+    notes.forEach((frequency, index) => {
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+      const start = now + index * 0.075;
+      oscillator.type = "square";
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.045, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+      oscillator.connect(gain);
+      gain.connect(audio.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.13);
+    });
+  }
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    try { window.localStorage.setItem(CONFIG.SOUND_KEY, soundEnabled ? "true" : "false"); } catch (error) { /* Preference remains available for this page session. */ }
+    updateSoundButton();
+    if (soundEnabled) playSound("collect");
+  }
 
   // --------------------------------------------------------------------------
   // 3. LOGICAL COORDINATE SYSTEM (Pseudo-3D Track Projection)
@@ -921,8 +987,10 @@
         if (type === "obstacle") {
           if (state.run.powerups.shield > 0) {
             state.run.powerups.shield = 0;
+            playSound("block");
           } else {
             state.run.lives = Math.max(0, state.run.lives - 1);
+            playSound("hit");
             state.run.combo = 1;
             if (state.run.lives === 0) {
               collection.splice(i, 1);
@@ -932,6 +1000,7 @@
           }
         } else {
           state.run.candies += 1;
+          playSound("collect");
           const multiplier = state.run.powerups.boost > 0 ? 2 : 1;
           state.run.score += CONFIG.CANDY_SCORE * state.run.combo * multiplier;
           state.run.combo = Math.min(state.run.combo + 1, 9);
@@ -962,6 +1031,7 @@
       if (inPlayerZone && item.lane === state.player.laneIndex && !item.hit) {
         item.hit = true;
         effects[item.kind] = 7;
+        playSound("powerup");
         collection.splice(i, 1);
       } else if (item.z > 1.12) {
         collection.splice(i, 1);
@@ -1114,6 +1184,8 @@
   }
 
   function startGame() {
+    ensureAudioContext();
+    playSound("start");
     stopLoop();
     state.run.mode = getSelectedGameMode();
     resetRunState();
@@ -1185,6 +1257,7 @@
 
     persistPersonalBest();
     saveBestGhost();
+    playSound("gameover");
     if (dom["challenge-result"]) {
       if (state.run.challengeTarget > 0) {
         dom["challenge-result"].textContent = state.run.score > state.run.challengeTarget ? "CHALLENGE WON! YOU BEAT THE TARGET." : "CHALLENGE COMPLETE — TARGET WAS " + formatScore(state.run.challengeTarget) + ".";
@@ -1348,6 +1421,7 @@
   }
 
   function bindEvents() {
+    if (dom["sound-toggle"]) dom["sound-toggle"].addEventListener("click", toggleSound);
     if (dom["play-button"]) dom["play-button"].addEventListener("click", startGame);
     document.querySelectorAll('input[name="game-mode"]').forEach((input) => {
       input.addEventListener("change", () => {
@@ -1418,6 +1492,7 @@
     initSnowflakes();
     state.run.bestScore = readPersonalBest();
     state.social.bestGhost = readBestGhost();
+    initializeSoundPreference();
     bindEvents();
     renderLeaderboard();
     updateHud();
