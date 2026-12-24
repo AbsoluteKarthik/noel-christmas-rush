@@ -237,6 +237,7 @@
     "instructions-screen",
     "leaderboard-screen",
     "game-over-screen",
+    "achievement-screen",
   ]);
 
   // Required contract element IDs (verified against origin/main index.html)
@@ -2119,6 +2120,9 @@
       distance: Math.max(0, Math.floor(state.run.distance)),
       candies: Math.max(0, Math.floor(state.run.candies)),
       bestCombo: Math.max(1, Math.floor(state.run.bestCombo)),
+      // Additive metadata for achievements; existing five event fields remain unchanged.
+      worldId: state.worldId,
+      vehicleId: state.vehicleId,
     });
     document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
 
