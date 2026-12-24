@@ -110,8 +110,8 @@
       trackCenter: "#F9FAF4",
       trackEdge: "#8E754B",
       laneDash: "#AFC2B4",
-      mountainBack: "#112832",
-      mountainFront: "#163833",
+      mountainBack: "#1F4350",
+      mountainFront: "#1A443C",
       pineDark: "#0E2D24",
       pineMid: "#1B4A3A",
       pineSnow: "#EEF4EC",
@@ -1008,11 +1008,28 @@
     targetCtx.closePath();
     targetCtx.fill();
 
-    // Crisp pixel snow caps on highest peaks
+    // Crisp pixel snow caps aligned directly on mountain peaks
     targetCtx.fillStyle = COLORS.ivory;
-    targetCtx.fillRect(108, horizonY - 104, 20, 8);
-    targetCtx.fillRect(388, horizonY - 128, 24, 10);
-    targetCtx.fillRect(676, horizonY - 102, 22, 8);
+    targetCtx.beginPath();
+    targetCtx.moveTo(118, horizonY - 104);
+    targetCtx.lineTo(138, horizonY - 86);
+    targetCtx.lineTo(98, horizonY - 86);
+    targetCtx.closePath();
+    targetCtx.fill();
+
+    targetCtx.beginPath();
+    targetCtx.moveTo(400, horizonY - 128);
+    targetCtx.lineTo(426, horizonY - 106);
+    targetCtx.lineTo(374, horizonY - 106);
+    targetCtx.closePath();
+    targetCtx.fill();
+
+    targetCtx.beginPath();
+    targetCtx.moveTo(688, horizonY - 102);
+    targetCtx.lineTo(710, horizonY - 84);
+    targetCtx.lineTo(666, horizonY - 84);
+    targetCtx.closePath();
+    targetCtx.fill();
 
     // 5. Horizon Silent Village cottages & distant pine forest
     drawVillageCottage(targetCtx, 92, horizonY + 2, 52, 26, true);
@@ -1299,6 +1316,14 @@
     }
 
     ctx.save();
+    // Defensively lock DPR transform each frame so browser resize/sleep never shrinks canvas
+    if (typeof ctx.setTransform === "function") {
+      ctx.setTransform(state.display.dpr, 0, 0, state.display.dpr, 0, 0);
+    }
+    ctx.imageSmoothingEnabled = false;
+    // Clear backing frame unconditionally before painting layers
+    ctx.fillStyle = COLORS.skyTop;
+    ctx.fillRect(0, 0, W, H);
     if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
 
     // 1. Cached static Silent Village backdrop with controlled lane parallax
