@@ -203,3 +203,29 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
 @media (max-width: 760px) {
   .mode-picker { width: min(100%, 340px); justify-self: center; }
 }
+
+
+/* Phase 08 — local high-score system */
+.score-save-status {
+  min-height: 16px;
+  margin: 10px auto 0;
+  color: var(--gold-bright);
+  font: 700 10px/1.5 var(--pixel);
+  letter-spacing: .5px;
+}
+.leaderboard-list li {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.leaderboard-list li span:first-child {
+  min-width: 24px;
+  color: var(--gold);
+}
+.leaderboard-list li span:nth-child(2) {
+  min-width: 70px;
+}
+.leaderboard-list li small {
+  color: var(--muted);
+  font: 700 8px var(--pixel);
+  letter-spacing: .5px;
+}
