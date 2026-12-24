@@ -859,3 +859,5 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
   .postcard-actions { flex-direction: column; }
   .postcard-actions button { width: min(100%, 280px); }
 }
+
+.postcard-fallback-label[hidden] { display: none; }
