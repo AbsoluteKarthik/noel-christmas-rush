@@ -4345,6 +4345,7 @@
     let entry = findEntry(store, key);
     const attempt = normalizeResult(result);
     if (!key || !attempt) return { entry: null, saved: false, isBest: false };
+    const isFirstAttempt = !entry;
 
     if (!entry) {
       entry = {
@@ -4361,7 +4362,7 @@
       store.entries.unshift(entry);
     }
 
-    const isBest = compareResults(attempt, entry.best) > 0;
+    const isBest = isFirstAttempt || compareResults(attempt, entry.best) > 0;
     if (isBest) entry.best = attempt;
     entry.attempts.push(attempt);
     entry.attempts = entry.attempts.slice(-MAX_HISTORY);
@@ -4535,6 +4536,7 @@
     const detail = event && event.detail;
     if (!activeRun || !detail || detail.mode !== "challenge-duel" ||
         detail.runId !== activeRun.runId || !detail.challenge ||
+        detail.worldId !== activeRun.challenge.worldId ||
         challengeKey(detail.challenge.rulesetVersion, detail.challenge.worldId, detail.challenge.seedCode) !== activeChallengeKey) return;
 
     const result = normalizeResult({
