@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NOËL — Christmas Rush</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <main>
+    <section id="home-screen" aria-labelledby="game-title">
+      <h1 id="game-title">NOËL — Christmas Rush</h1>
+      <button id="play-button" type="button">Play</button>
+      <button id="instructions-button" type="button">Instructions</button>
+      <button id="leaderboard-button" type="button">Leaderboard</button>
+    </section>
+    <section id="game-screen" hidden aria-label="Game">
+      <p>Score: <span id="score-value">0</span> | Combo: <span id="combo-value">1</span> | Best: <span id="best-score-value">0</span></p>
+      <canvas id="game-canvas" width="800" height="600" aria-label="Christmas Rush game area"></canvas>
+      <button id="pause-button" type="button">Pause</button>
+      <button id="left-button" type="button">Left</button>
+      <button id="right-button" type="button">Right</button>
+      <div id="pause-overlay" hidden>
+        <h2>Paused</h2>
+        <button id="resume-button" type="button">Resume</button>
+      </div>
+    </section>
+    <section id="instructions-screen" hidden>
+      <h2>Instructions</h2>
+      <p>Dodge obstacles, collect peppermint candies and beat your best score.</p>
+      <button id="instructions-back-button" type="button">Back</button>
+    </section>
+    <section id="game-over-screen" hidden>
+      <h2>Game over</h2>
+      <p>Final score: <span id="final-score-value">0</span></p>
+      <button id="restart-button" type="button">Play again</button>
+      <button id="home-button" type="button">Home</button>
+    </section>
+    <section id="leaderboard-screen" hidden>
+      <h2>Leaderboard</h2>
+      <label for="player-name">Player name</label>
+      <input id="player-name" maxlength="24" autocomplete="nickname">
+      <ol id="leaderboard-list"></ol>
+      <button id="leaderboard-back-button" type="button">Back</button>
+    </section>
+  </main>
+</body>
+</html>
