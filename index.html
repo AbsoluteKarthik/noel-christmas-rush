@@ -3,47 +3,142 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#091914">
+  <meta name="description" content="NOËL — Christmas Rush, a retro Christmas arcade challenge.">
   <title>NOËL — Christmas Rush</title>
   <link rel="stylesheet" href="style.css">
   <script src="script.js" defer></script>
 </head>
 <body>
-  <main>
-    <section id="home-screen" aria-labelledby="game-title">
-      <h1 id="game-title">NOËL — Christmas Rush</h1>
-      <button id="play-button" type="button">Play</button>
-      <button id="instructions-button" type="button">Instructions</button>
-      <button id="leaderboard-button" type="button">Leaderboard</button>
-    </section>
-    <section id="game-screen" hidden aria-label="Game">
-      <p>Score: <span id="score-value">0</span> | Combo: <span id="combo-value">1</span> | Best: <span id="best-score-value">0</span></p>
-      <canvas id="game-canvas" width="800" height="600" aria-label="Christmas Rush game area"></canvas>
-      <button id="pause-button" type="button">Pause</button>
-      <button id="left-button" type="button">Left</button>
-      <button id="right-button" type="button">Right</button>
-      <div id="pause-overlay" hidden>
-        <h2>Paused</h2>
-        <button id="resume-button" type="button">Resume</button>
+  <div class="crt" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand-mark" href="#home-screen" aria-label="NOËL home">
+      <span class="brand-star">✦</span> SYNARCHY <span class="brand-presents">PRESENTS</span>
+    </a>
+    <div class="topbar-right">
+      <span class="edition-tag">CHRISTMAS EDITION · 1995</span>
+      <button id="sound-toggle" class="sound-button" type="button" aria-pressed="true" disabled>♫ SOUND ON</button>
+    </div>
+  </header>
+
+  <main class="cabinet">
+    <div class="cabinet-topline">
+      <span>INSERT COIN</span>
+      <span class="cabinet-lights" aria-label="Decorative lights"><i></i><i></i><i></i><i></i><i></i></span>
+      <span>1 PLAYER GAME</span>
+    </div>
+
+    <section id="home-screen" class="screen home-screen" aria-labelledby="game-title">
+      <div class="sky-scene" aria-hidden="true">
+        <div class="moon"></div>
+        <div class="starfield">✦　·　✧　　 ·　✦　　✧　·　✦　　·　✧</div>
+        <div class="mountain mountain-back"></div>
+        <div class="mountain mountain-front"></div>
+        <div class="village">
+          <span class="cottage cottage-one"><i></i></span>
+          <span class="cottage cottage-two"><i></i></span>
+          <span class="pine pine-one">▲</span>
+          <span class="pine pine-two">▲</span>
+          <span class="pine pine-three">▲</span>
+        </div>
+        <div class="snow-ground"></div>
+        <div class="sleigh" aria-hidden="true"><span>🛷</span><b>✦</b></div>
+      </div>
+
+      <div class="title-lockup">
+        <p class="eyebrow">A CHRISTMAS EVE ARCADE ADVENTURE</p>
+        <h1 id="game-title" class="game-logo">NOËL</h1>
+        <p class="game-subtitle">CHRISTMAS <span>RUSH</span></p>
+        <div class="pixel-rule"><span>✦</span></div>
+        <p class="tagline">CHASE THE MAGIC. BEAT YOUR BEST.</p>
+      </div>
+
+      <nav class="main-menu" aria-label="Main menu">
+        <button id="play-button" class="menu-button menu-button-primary" type="button">
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>START GAME</span><kbd>ENTER</kbd>
+        </button>
+        <button id="instructions-button" class="menu-button" type="button">
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>HOW TO PLAY</span><kbd>02</kbd>
+        </button>
+        <button id="leaderboard-button" class="menu-button" type="button">
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>HALL OF FAME</span><kbd>03</kbd>
+        </button>
+      </nav>
+
+      <div class="home-footer">
+        <span class="blink">PRESS ENTER TO START</span>
+        <span class="footer-separator">✦</span>
+        <span>© 2026 TEAM SYNARCHY</span>
       </div>
     </section>
-    <section id="instructions-screen" hidden>
-      <h2>Instructions</h2>
-      <p>Dodge obstacles, collect peppermint candies and beat your best score.</p>
-      <button id="instructions-back-button" type="button">Back</button>
+
+    <section id="game-screen" class="screen game-screen" hidden aria-label="Game">
+      <div class="game-heading">
+        <div><p class="eyebrow">WORLD 01</p><h2>SILENT VILLAGE</h2></div>
+        <button id="pause-button" class="small-button" type="button">Ⅱ PAUSE</button>
+      </div>
+      <dl class="hud">
+        <div class="stat"><dt>SCORE</dt><dd id="score-value">000000</dd></div>
+        <div class="stat"><dt>BEST</dt><dd id="best-score-value">000000</dd></div>
+        <div class="stat"><dt>COMBO</dt><dd id="combo-value">×1</dd></div>
+        <div class="stat"><dt>LIVES</dt><dd id="lives-value">♥ ♥ ♥</dd></div>
+        <div class="stat"><dt>TIME</dt><dd id="time-value">45</dd></div>
+      </dl>
+      <div class="game-stage">
+        <canvas id="game-canvas" width="800" height="600" aria-label="NOËL game area"></canvas>
+        <div id="pause-overlay" class="game-overlay" hidden>
+          <div class="pixel-panel"><p class="eyebrow">TAKE A BREATHER</p><h2>PAUSED</h2><button id="resume-button" class="action-button" type="button">RESUME</button></div>
+        </div>
+      </div>
+      <div class="game-controls">
+        <button id="left-button" class="control-button" type="button" aria-label="Move left">◀</button>
+        <span>MOVE: ← → / A D / TOUCH</span>
+        <button id="right-button" class="control-button" type="button" aria-label="Move right">▶</button>
+      </div>
     </section>
-    <section id="game-over-screen" hidden>
-      <h2>Game over</h2>
-      <p>Final score: <span id="final-score-value">0</span></p>
-      <button id="restart-button" type="button">Play again</button>
-      <button id="home-button" type="button">Home</button>
+
+    <section id="instructions-screen" class="screen content-screen" hidden>
+      <p class="eyebrow">PLAYER 1 · INSTRUCTIONS</p>
+      <h2>HOW TO PLAY</h2>
+      <p class="section-copy">Catch the Christmas magic. Dodge the trouble. Make this your best run yet.</p>
+      <div class="instruction-grid">
+        <div class="instruction-tile"><strong>← →</strong><span>MOVE LEFT / RIGHT</span></div>
+        <div class="instruction-tile"><strong>SPACE</strong><span>PAUSE / RESUME</span></div>
+        <div class="instruction-tile"><strong>🍬</strong><span>COLLECT PEPPERMINTS</span></div>
+        <div class="instruction-tile"><strong>✦</strong><span>BUILD YOUR COMBO</span></div>
+      </div>
+      <button id="instructions-back-button" class="action-button" type="button">BACK TO MENU</button>
     </section>
-    <section id="leaderboard-screen" hidden>
-      <h2>Leaderboard</h2>
-      <label for="player-name">Player name</label>
-      <input id="player-name" maxlength="24" autocomplete="nickname">
-      <ol id="leaderboard-list"></ol>
-      <button id="leaderboard-back-button" type="button">Back</button>
+
+    <section id="leaderboard-screen" class="screen content-screen" hidden>
+      <p class="eyebrow">THE NORTH POLE RECORD BOOK</p>
+      <h2>HALL OF FAME</h2>
+      <p class="section-copy">Local top scores on this device.</p>
+      <ol id="leaderboard-list" class="leaderboard-list"></ol>
+      <p id="leaderboard-empty" class="empty-state">NO RECORDS YET. MAKE THE FIRST ONE!</p>
+      <button id="leaderboard-back-button" class="action-button" type="button">BACK TO MENU</button>
     </section>
+
+    <section id="game-over-screen" class="screen content-screen" hidden>
+      <p class="eyebrow">RUN COMPLETE</p>
+      <h2>GAME OVER</h2>
+      <p class="section-copy">Your Christmas run is in the books.</p>
+      <div class="final-score"><span>FINAL SCORE</span><strong id="final-score-value">000000</strong></div>
+      <label class="name-label" for="player-name">ENTER YOUR INITIALS</label>
+      <input id="player-name" maxlength="12" autocomplete="nickname" placeholder="PLAYER 1">
+      <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
+      <button id="restart-button" class="text-button" type="button">PLAY AGAIN</button>
+      <button id="home-button" class="text-button" type="button">MAIN MENU</button>
+    </section>
+
+    <div class="cabinet-bottomline">
+      <span>NOËL ARCADE SYSTEM</span><span>MADE WITH ♥ IN THE NORTH POLE</span><span>VER. 1.0</span>
+    </div>
   </main>
+
+  <footer class="page-footer">
+    <span>AN ORIGINAL BRAND GAME BY TEAM SYNARCHY</span>
+    <span>NO EXTERNAL ASSETS · PURE HTML / CSS / JS</span>
+  </footer>
 </body>
 </html>
