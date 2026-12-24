@@ -2661,9 +2661,11 @@
     if (dom["game-canvas"]) {
       dom["game-canvas"].addEventListener("pointerdown", handleCanvasPointerDown);
       dom["game-canvas"].addEventListener("pointermove", handleCanvasPointerMove);
-      dom["game-canvas"].addEventListener("pointerup", handleCanvasPointerEnd);
-      dom["game-canvas"].addEventListener("pointercancel", handleCanvasPointerEnd);
     }
+    // A swipe may finish outside the canvas. Listen at window level so the
+    // active pointer is always cleared when the browser receives its release.
+    window.addEventListener("pointerup", handleCanvasPointerEnd);
+    window.addEventListener("pointercancel", handleCanvasPointerEnd);
 
     if (dom["instructions-button"]) {
       dom["instructions-button"].addEventListener("click", () => {
