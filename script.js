@@ -881,10 +881,13 @@
     const minInterval = computeMinWaveInterval(speed);
     const maxShiftSteps = minInterval >= CONFIG.MIN_REACTION_SECONDS + CONFIG.LANE_SWITCH_SECONDS * 2.2 ? 2 : 1;
 
+    // A player may finish in any lane that was safe in the previous wave.
+    // Choose the guaranteed lane from the intersection reachable from every
+    // previous safe lane, not merely from one of them.
     const reachableCandidates = allLanes.filter((lane) =>
-      prevSafePool.some((prev) => Math.abs(lane - prev) <= maxShiftSteps)
+      prevSafePool.every((prev) => Math.abs(lane - prev) <= maxShiftSteps)
     );
-    const safePool = reachableCandidates.length > 0 ? reachableCandidates : prevSafePool;
+    const safePool = reachableCandidates.length > 0 ? reachableCandidates : allLanes;
     const guaranteedSafeLane = safePool[Math.floor(rng() * safePool.length) % safePool.length];
 
     // Unlock double-lane gates only after warm-up; always keep >= 1 safe lane
