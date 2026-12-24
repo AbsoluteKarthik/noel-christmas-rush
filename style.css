@@ -861,3 +861,60 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
 }
 
 .postcard-fallback-label[hidden] { display: none; }
+
+
+/* A15 — release layout and touch-control corrections. */
+.screen { overflow: visible; }
+.game-screen, .content-screen { min-height: 0; }
+button:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible, a:focus-visible {
+  outline: 3px solid var(--gold-bright);
+  outline-offset: 4px;
+}
+.control-button {
+  min-width: 64px;
+  min-height: 56px;
+  padding: 14px 18px;
+  touch-action: manipulation;
+}
+.game-controls span {
+  text-align: center;
+}
+@media (max-width: 420px) {
+  .hud {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .stat { padding: 8px 3px; }
+  .stat dt { font-size: 7px; letter-spacing: .5px; }
+  .stat dd { font-size: clamp(12px, 4vw, 18px); }
+  .game-controls { gap: 8px; }
+  .game-controls span { flex: 1; font-size: 7px; line-height: 1.5; }
+  .control-button { min-width: 60px; min-height: 56px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  body { padding: 6px 10px; }
+  .topbar { margin-bottom: 6px; }
+  .cabinet { padding: 7px; }
+  .cabinet-topline, .cabinet-bottomline { min-height: 18px; }
+  .game-screen { padding: 8px 10px 10px; }
+  .game-heading { margin-bottom: 6px; }
+  .game-heading h2 { font-size: clamp(15px, 3.2vh, 22px); }
+  .game-heading .eyebrow { margin-bottom: 2px; font-size: 7px; }
+  .hud { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+  .stat { padding: 4px 2px; }
+  .stat dt { font-size: 7px; letter-spacing: 0; }
+  .stat dd { margin-top: 2px; font-size: clamp(10px, 2.8vh, 15px); }
+  .game-stage { width: min(100%, 68vh, 520px); }
+  .game-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    gap: 12px;
+    padding: 6px;
+    border-top: 1px solid var(--line);
+    background: rgba(6, 21, 15, .97);
+  }
+  .game-controls span { flex: 1; font-size: 7px; }
+  .control-button { min-width: 56px; min-height: 48px; padding: 9px 14px; }
+}
