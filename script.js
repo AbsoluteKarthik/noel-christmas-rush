@@ -2192,15 +2192,19 @@
     const key = event.key;
 
     if (state.screen === "home-screen" && key === "Enter") {
+      // Let focused menu buttons receive their native keyboard activation.
+      if (event.target && String(event.target.tagName).toUpperCase() === "BUTTON") return;
       event.preventDefault();
       startGame();
       return;
     }
 
     if (state.screen === "game-over-screen" && key === "Enter") {
+      // Let duel handoff / menu buttons activate normally; a duel must not auto-restart.
+      if (state.run.mode === "local-duel" ||
+        (event.target && String(event.target.tagName).toUpperCase() === "BUTTON")) return;
       event.preventDefault();
-      // A duel result must be acknowledged through the duel controller, not arcade restart.
-      if (state.run.mode !== "local-duel") restartGame();
+      restartGame();
       return;
     }
 
