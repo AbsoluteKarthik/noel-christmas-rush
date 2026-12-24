@@ -1516,20 +1516,34 @@
       targetCtx.fillRect(sx, sy, ss, ss);
     }
 
-    // 3. Full pixel moon with world-tinted halo and subtle craters
+    // 3. Smooth luminous moon with soft radial glow halo & subtle craters
     const mx = world.theme === "sky" ? Math.round(W * 0.5) : W - 126;
     const my = world.theme === "sky" ? 86 : 76;
-    targetCtx.fillStyle = world.moonHalo;
-    targetCtx.fillRect(mx - 62, my - 48, 124, 96);
-    targetCtx.fillRect(mx - 48, my - 62, 96, 124);
-    targetCtx.fillStyle = world.moon;
-    targetCtx.fillRect(mx - 30, my - 30, 60, 60);
-    targetCtx.fillRect(mx - 38, my - 22, 76, 44);
-    targetCtx.fillRect(mx - 22, my - 38, 44, 76);
-    targetCtx.fillStyle = "rgba(180, 170, 130, 0.35)";
-    targetCtx.fillRect(mx - 16, my - 10, 10, 8);
-    targetCtx.fillRect(mx + 8, my + 8, 12, 8);
-    targetCtx.fillRect(mx + 6, my - 18, 6, 6);
+    const lunarGrad = targetCtx.createRadialGradient(mx, my, 18, mx, my, 132);
+    lunarGrad.addColorStop(0, "rgba(255, 240, 198, 0.52)");
+    lunarGrad.addColorStop(0.32, "rgba(217, 182, 117, 0.2)");
+    lunarGrad.addColorStop(0.68, "rgba(185, 220, 225, 0.08)");
+    lunarGrad.addColorStop(1, "rgba(13, 28, 43, 0)");
+    targetCtx.fillStyle = lunarGrad;
+    targetCtx.beginPath();
+    targetCtx.arc(mx, my, 132, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    const moonDiskGrad = targetCtx.createRadialGradient(mx - 10, my - 10, 4, mx, my, 38);
+    moonDiskGrad.addColorStop(0, "#FFF9E6");
+    moonDiskGrad.addColorStop(0.75, world.moon);
+    moonDiskGrad.addColorStop(1, "rgba(217, 200, 160, 0.92)");
+    targetCtx.fillStyle = moonDiskGrad;
+    targetCtx.beginPath();
+    targetCtx.arc(mx, my, 36, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    targetCtx.fillStyle = "rgba(170, 158, 120, 0.22)";
+    targetCtx.beginPath();
+    targetCtx.arc(mx - 12, my - 6, 7, 0, Math.PI * 2);
+    targetCtx.arc(mx + 12, my + 10, 9, 0, Math.PI * 2);
+    targetCtx.arc(mx + 8, my - 16, 4.5, 0, Math.PI * 2);
+    targetCtx.fill();
 
     // 4. World-specific horizon layer (shared geometry pipeline)
     if (world.theme === "sky") {
@@ -2109,11 +2123,16 @@
       }
     }
 
-    // 3. Three-lane snowy/sky/glacial trail
+    // 3. Three-lane snowy/sky/glacial trail with depth shading
     const topLeftX = W / 2 - CONFIG.TRACK_TOP_HALF_W;
     const topRightX = W / 2 + CONFIG.TRACK_TOP_HALF_W;
     const botLeftX = W / 2 - CONFIG.TRACK_BOTTOM_HALF_W;
     const botRightX = W / 2 + CONFIG.TRACK_BOTTOM_HALF_W;
+
+    const trackGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+    trackGrad.addColorStop(0, "rgba(13, 32, 46, 0.28)");
+    trackGrad.addColorStop(0.28, "rgba(255, 255, 255, 0)");
+    trackGrad.addColorStop(1, "rgba(255, 248, 232, 0.14)");
 
     ctx.fillStyle = world.track;
     ctx.beginPath();
@@ -2123,6 +2142,16 @@
     ctx.lineTo(botLeftX, H);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = trackGrad;
+    ctx.fill();
+
+    // Soft atmospheric horizon mist blending the mountains into the snowy track
+    const mistGrad = ctx.createLinearGradient(0, horizonY - 34, 0, horizonY + 56);
+    mistGrad.addColorStop(0, "rgba(185, 220, 225, 0)");
+    mistGrad.addColorStop(0.42, "rgba(185, 220, 225, 0.24)");
+    mistGrad.addColorStop(1, "rgba(185, 220, 225, 0)");
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, horizonY - 34, W, 90);
 
     // Subtle brighter center lane strip for immediate lane readability
     ctx.fillStyle = world.trackCenter;
@@ -2207,10 +2236,31 @@
       else drawCollectible(item.ref);
     }
 
-    // 6. Active cosmetic vehicle sprite (blinks gently during immunity)
+    // 6. Active cosmetic vehicle sprite + warm lantern cone & grounded shadow
     const playerPos = project(state.player.visualLane, CONFIG.PLAYER_Z);
     const sleighX = Math.round(playerPos.x);
     const sleighY = Math.round(playerPos.y);
+
+    // Soft forward golden lantern cone illuminating the snowy lane ahead
+    const beamGrad = ctx.createRadialGradient(sleighX, sleighY - 38, 12, sleighX, sleighY - 96, 175);
+    beamGrad.addColorStop(0, "rgba(255, 228, 162, 0.28)");
+    beamGrad.addColorStop(0.55, "rgba(255, 228, 162, 0.08)");
+    beamGrad.addColorStop(1, "rgba(255, 228, 162, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(sleighX - 24, sleighY - 24);
+    ctx.lineTo(sleighX - 96, sleighY - 196);
+    ctx.lineTo(sleighX + 96, sleighY - 196);
+    ctx.lineTo(sleighX + 24, sleighY - 24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft contact shadow directly under the vehicle
+    ctx.fillStyle = "rgba(8, 22, 24, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(sleighX, sleighY + 8, 46, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     const isBlinkHidden =
       !state.reducedMotion &&
       state.player.invulnTimer > 0 &&
@@ -2218,6 +2268,13 @@
     if (!isBlinkHidden) {
       drawActiveVehicle(sleighX, sleighY);
     }
+
+    // Subtle cinematic winter edge vignette keeping focus on the lanes
+    const vig = ctx.createRadialGradient(W * 0.5, H * 0.52, H * 0.36, W * 0.5, H * 0.52, W * 0.66);
+    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vig.addColorStop(1, "rgba(4, 14, 18, 0.34)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
 
     // 7. Burst sparks, world-tinted snowfall & floating combo popups
     drawBursts();
