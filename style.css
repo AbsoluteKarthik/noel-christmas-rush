@@ -243,3 +243,23 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
 #challenge-status { min-height: 14px; }
 
 .postcard-preview { max-width: 100%; margin: 0; color: var(--ivory); font: 10px/1.6 var(--pixel); white-space: pre-line; overflow-wrap: anywhere; }
+
+
+/* Phase 10 — final polish and touch-friendly controls */
+:focus-visible { outline: 3px solid var(--gold-bright); outline-offset: 3px; }
+#game-canvas { touch-action: pan-y; }
+.game-controls { user-select: none; -webkit-user-select: none; }
+.control-button, .sound-button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+@media (pointer: coarse) {
+  .control-button { min-width: 58px; min-height: 54px; padding: 12px 18px; }
+  .sound-button, .small-button, .action-button { min-height: 44px; }
+}
+@media (max-width: 520px) {
+  body { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .game-stage { width: 100%; }
+  #game-canvas { display: block; width: 100%; height: auto; }
+  .game-controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+  .game-controls .control-button:first-child { justify-self: end; }
+  .game-controls .control-button:last-child { justify-self: start; }
+  .game-controls span { text-align: center; }
+}
