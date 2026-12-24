@@ -5178,9 +5178,296 @@
     return { sync };
   }
 
+  function createAmbientSnowController() {
+    if (!document.body || typeof document.createElement !== "function") return null;
+    const motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const canvas = document.createElement("canvas");
+    canvas.id = "ambient-snow-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.insertBefore(canvas, document.body.firstChild);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    // Pre-render 5 unique crystalline snowflake / winter bokeh sprites once.
+    function makeSprite(size, color, blurPx, drawFn) {
+      const pad = Math.ceil(blurPx * 2.5) + 4;
+      const full = size + pad * 2;
+      const off = document.createElement("canvas");
+      off.width = full;
+      off.height = full;
+      const c = off.getContext("2d");
+      if (!c) return off;
+      c.save();
+      c.translate(full / 2, full / 2);
+      if (blurPx > 0 && "filter" in c) c.filter = "blur(" + blurPx + "px)";
+      c.strokeStyle = color;
+      c.fillStyle = color;
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      drawFn(c, size / 2);
+      c.restore();
+      return off;
+    }
+
+    function drawDendrite(c, r, branches, lw) {
+      c.lineWidth = lw;
+      for (let i = 0; i < 6; i++) {
+        c.save();
+        c.rotate((i * Math.PI) / 3);
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(0, -r);
+        branches.forEach(([pos, len, ang]) => {
+          const y = -r * pos;
+          c.moveTo(0, y);
+          c.lineTo(-Math.sin(ang) * r * len, y - Math.cos(ang) * r * len);
+          c.moveTo(0, y);
+          c.lineTo(Math.sin(ang) * r * len, y - Math.cos(ang) * r * len);
+        });
+        c.stroke();
+        c.restore();
+      }
+    }
+
+    function drawHexPlate(c, r) {
+      c.lineWidth = Math.max(1.2, r * 0.08);
+      c.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 - Math.PI / 2;
+        const px = Math.cos(a) * r * 0.45;
+        const py = Math.sin(a) * r * 0.45;
+        if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+      c.closePath();
+      c.stroke();
+      drawDendrite(c, r, [[0.52, 0.24, 0.95], [0.78, 0.2, 0.95]], Math.max(1.1, r * 0.07));
+    }
+
+    function drawBokehOrb(c, r, coreColor) {
+      const grad = c.createRadialGradient(0, 0, 0, 0, 0, r);
+      grad.addColorStop(0, coreColor);
+      grad.addColorStop(0.55, coreColor);
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = grad;
+      c.beginPath();
+      c.arc(0, 0, r, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    const sprites = {
+      sharpIce: makeSprite(36, "rgba(185,220,225,0.92)", 0, (c, r) => drawDendrite(c, r, [[0.45, 0.3, 0.9], [0.72, 0.24, 0.9]], 1.4)),
+      sharpIvory: makeSprite(42, "rgba(245,237,217,0.95)", 0, (c, r) => drawDendrite(c, r, [[0.35, 0.26, 0.92], [0.6, 0.32, 0.88], [0.84, 0.16, 0.9]], 1.5)),
+      plateIce: makeSprite(38, "rgba(210,236,240,0.88)", 0, (c, r) => drawHexPlate(c, r)),
+      farSoft: makeSprite(22, "rgba(185,220,225,0.7)", 2.2, (c, r) => drawDendrite(c, r, [[0.55, 0.28, 0.9]], 1.4)),
+      bokehCrystal: makeSprite(78, "rgba(205,234,240,0.78)", 4.6, (c, r) => drawDendrite(c, r, [[0.48, 0.3, 0.92], [0.76, 0.22, 0.9]], 3.6)),
+      bokehGold: makeSprite(68, "rgba(217,182,117,0.45)", 7, (c, r) => drawBokehOrb(c, r, "rgba(255,228,162,0.52)")),
+      bokehIce: makeSprite(86, "rgba(185,220,225,0.42)", 8, (c, r) => drawBokehOrb(c, r, "rgba(185,220,225,0.42)"))
+    };
+
+    const farKeys = [sprites.farSoft];
+    const midKeys = [sprites.sharpIce, sprites.sharpIvory, sprites.plateIce];
+    const nearKeys = [sprites.bokehCrystal, sprites.bokehGold, sprites.bokehIce];
+
+    let vw = Math.max(320, window.innerWidth || 1280);
+    let vh = Math.max(320, window.innerHeight || 800);
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resize() {
+      vw = Math.max(320, window.innerWidth || 1280);
+      vh = Math.max(320, window.innerHeight || 800);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(vw * dpr);
+      canvas.height = Math.round(vh * dpr);
+      canvas.style.width = vw + "px";
+      canvas.style.height = vh + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function createFlake(layer, index) {
+      const isNear = layer === 2;
+      const isMid = layer === 1;
+      // Place foreground bokeh crystals softly around the outer margins.
+      let x = Math.random() * vw;
+      if (isNear) {
+        const leftSide = index % 2 === 0;
+        x = leftSide ? Math.random() * vw * 0.22 : vw - Math.random() * vw * 0.22;
+      }
+      const list = isNear ? nearKeys : isMid ? midKeys : farKeys;
+      return {
+        layer,
+        sprite: list[index % list.length],
+        x,
+        y: Math.random() * vh,
+        vx: 0,
+        vy: isNear ? 12 + Math.random() * 10 : isMid ? 20 + Math.random() * 16 : 9 + Math.random() * 9,
+        scale: isNear ? 0.85 + Math.random() * 0.55 : isMid ? 0.42 + Math.random() * 0.4 : 0.45 + Math.random() * 0.35,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * (isMid ? 0.65 : 0.22),
+        swayAmp: isNear ? 10 + Math.random() * 12 : isMid ? 16 + Math.random() * 16 : 6 + Math.random() * 8,
+        swayPhase: Math.random() * Math.PI * 2,
+        alpha: isNear ? 0.32 + Math.random() * 0.2 : isMid ? 0.42 + Math.random() * 0.28 : 0.22 + Math.random() * 0.16
+      };
+    }
+
+    const flakes = [
+      ...Array.from({ length: 14 }, (_, i) => createFlake(0, i)),
+      ...Array.from({ length: 13 }, (_, i) => createFlake(1, i)),
+      ...Array.from({ length: 7 }, (_, i) => createFlake(2, i))
+    ];
+    const sparks = Array.from({ length: 24 }, () => ({ active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, gold: false }));
+    let sparkCursor = 0;
+
+    let pointer = { x: -9999, y: -9999, nx: 0, ny: 0 };
+    let rafId = 0;
+    let lastTime = 0;
+    let elapsed = 0;
+
+    function spawnBurst(x, y) {
+      if (motionQuery && motionQuery.matches) return;
+      for (let i = 0; i < 8; i++) {
+        const s = sparks[sparkCursor % sparks.length];
+        sparkCursor++;
+        const ang = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.45;
+        const speed = 28 + Math.random() * 52;
+        s.active = true;
+        s.x = x;
+        s.y = y;
+        s.vx = Math.cos(ang) * speed;
+        s.vy = Math.sin(ang) * speed - 12;
+        s.maxLife = 0.55 + Math.random() * 0.45;
+        s.life = s.maxLife;
+        s.gold = i % 3 === 0;
+      }
+    }
+
+    function canAnimate() {
+      return !document.body.classList.contains("is-arcade") && !document.hidden && !(motionQuery && motionQuery.matches);
+    }
+
+    function drawFrame(dt) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, vw, vh);
+      const reduce = Boolean(motionQuery && motionQuery.matches);
+
+      for (let i = 0; i < flakes.length; i++) {
+        const f = flakes[i];
+        if (!reduce && dt > 0) {
+          // Gentle wind repulsion near pointer
+          const dx = f.x - pointer.x;
+          const dy = f.y - pointer.y;
+          const radius = f.layer === 2 ? 150 : 115;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > 1 && distSq < radius * radius) {
+            const dist = Math.sqrt(distSq);
+            const force = ((radius - dist) / radius) * (f.layer === 2 ? 95 : 140) * dt;
+            f.vx += (dx / dist) * force;
+            f.vy += (dy / dist) * force * 0.35;
+          }
+          // Damp horizontal velocity back to gentle breeze
+          f.vx *= Math.pow(0.2, dt);
+          const sway = Math.sin(elapsed * 0.8 + f.swayPhase) * f.swayAmp * dt;
+          f.x += f.vx * dt + sway + (f.layer === 1 ? -4 : -2) * dt;
+          f.y += (f.vy + Math.max(-18, Math.min(24, f.vy * 0.05))) * dt;
+          f.angle += f.spin * dt;
+          if (f.y > vh + 64) {
+            f.y = -60;
+            f.x = f.layer === 2
+              ? (i % 2 === 0 ? Math.random() * vw * 0.22 : vw - Math.random() * vw * 0.22)
+              : Math.random() * vw;
+          }
+          if (f.x < -64) f.x = vw + 56;
+          if (f.x > vw + 64) f.x = -56;
+        }
+        const parX = pointer.nx * (f.layer === 2 ? 24 : f.layer === 1 ? 12 : 6);
+        const parY = pointer.ny * (f.layer === 2 ? 16 : f.layer === 1 ? 8 : 4);
+        const drawW = f.sprite.width * f.scale;
+        const drawH = f.sprite.height * f.scale;
+        ctx.save();
+        ctx.globalAlpha = f.alpha;
+        ctx.translate(f.x + parX, f.y + parY);
+        ctx.rotate(f.angle);
+        ctx.drawImage(f.sprite, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+      }
+
+      // Click shimmer sparks
+      for (let i = 0; i < sparks.length; i++) {
+        const s = sparks[i];
+        if (!s.active) continue;
+        s.life -= dt;
+        if (s.life <= 0) { s.active = false; continue; }
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy += 24 * dt;
+        s.vx *= Math.pow(0.28, dt);
+        const a = Math.max(0, s.life / s.maxLife);
+        ctx.globalAlpha = a * 0.9;
+        ctx.fillStyle = s.gold ? "#ffe4a2" : "#f5edd9";
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 1.5 + a * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function stop() {
+      if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
+      lastTime = 0;
+    }
+
+    function tick(now) {
+      rafId = 0;
+      if (!canAnimate()) { ctx.clearRect(0, 0, vw, vh); return; }
+      const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+      lastTime = now;
+      elapsed += dt;
+      drawFrame(dt);
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    function sync() {
+      resize();
+      if (canAnimate()) {
+        if (!rafId) rafId = window.requestAnimationFrame(tick);
+      } else {
+        stop();
+        if (document.body.classList.contains("is-arcade")) {
+          ctx.clearRect(0, 0, vw, vh);
+        } else {
+          drawFrame(0);
+        }
+      }
+    }
+
+    window.addEventListener("resize", () => { resize(); if (!canAnimate()) drawFrame(0); });
+    window.addEventListener("pointermove", (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.nx = Math.max(-1, Math.min(1, (e.clientX / vw) * 2 - 1));
+      pointer.ny = Math.max(-1, Math.min(1, (e.clientY / vh) * 2 - 1));
+    }, { passive: true });
+    window.addEventListener("pointerleave", () => {
+      pointer.x = -9999;
+      pointer.y = -9999;
+      pointer.nx = 0;
+      pointer.ny = 0;
+    });
+    window.addEventListener("pointerdown", (e) => {
+      if (canAnimate()) spawnBurst(e.clientX, e.clientY);
+    }, { passive: true });
+
+    const bodyObserver = typeof MutationObserver === "function" ? new MutationObserver(sync) : null;
+    if (bodyObserver) bodyObserver.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    document.addEventListener("visibilitychange", sync);
+    if (motionQuery && motionQuery.addEventListener) motionQuery.addEventListener("change", sync);
+    return { sync };
+  }
+
   function init() {
     const diorama = createHomeDioramaController();
     if (diorama) diorama.sync();
+    const ambientSnow = createAmbientSnowController();
+    if (ambientSnow) ambientSnow.sync();
     const settings = document.querySelector(".run-settings");
     const summary = byId("selection-summary");
     const names = {

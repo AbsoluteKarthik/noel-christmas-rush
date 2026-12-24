@@ -30,9 +30,43 @@
 
     <section id="home-screen" class="screen home-screen" aria-labelledby="game-title">
       <div class="title-lockup">
-        <p class="eyebrow">A CHRISTMAS EVE ARCADE ADVENTURE</p>
-        <h1 id="game-title" class="game-logo">NOËL</h1>
-        <p class="game-subtitle">CHRISTMAS <span>RUSH</span></p>
+        <div class="crest-lockup">
+          <svg class="crest-snowflake" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="crestIceFacet" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#F5EDD9" stop-opacity="0.72"/>
+                <stop offset="50%" stop-color="#B9DCE1" stop-opacity="0.58"/>
+                <stop offset="100%" stop-color="#D9B675" stop-opacity="0.52"/>
+              </linearGradient>
+              <radialGradient id="crestCoreGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#B9DCE1" stop-opacity="0.28"/>
+                <stop offset="65%" stop-color="#D9B675" stop-opacity="0.08"/>
+                <stop offset="100%" stop-color="#102B25" stop-opacity="0"/>
+              </radialGradient>
+              <g id="crestArm">
+                <polygon points="100,12 117,28 113,50 100,58 87,50 83,28" fill="rgba(185,220,225,0.12)" stroke-width="1.8"/>
+                <polygon points="100,20 110,31 107,45 100,50 93,45 90,31" fill="rgba(245,237,217,0.08)" stroke-width="1"/>
+                <line x1="100" y1="14" x2="100" y2="100" stroke-width="2"/>
+                <path d="M100 58 L84 68 L80 62 M100 58 L116 68 L120 62" stroke-width="1.4"/>
+                <path d="M100 72 L88 80 M100 72 L112 80" stroke-width="1.2"/>
+                <circle cx="100" cy="34" r="2.6" fill="rgba(245,237,217,0.75)" stroke="none"/>
+              </g>
+            </defs>
+            <circle cx="100" cy="100" r="92" fill="url(#crestCoreGlow)"/>
+            <g stroke="url(#crestIceFacet)" stroke-linejoin="round" stroke-linecap="round">
+              <use href="#crestArm"/>
+              <use href="#crestArm" transform="rotate(60 100 100)"/>
+              <use href="#crestArm" transform="rotate(120 100 100)"/>
+              <use href="#crestArm" transform="rotate(180 100 100)"/>
+              <use href="#crestArm" transform="rotate(240 100 100)"/>
+              <use href="#crestArm" transform="rotate(300 100 100)"/>
+            </g>
+            <polygon points="100,82 115,91 115,109 100,118 85,109 85,91" fill="rgba(16,43,37,0.52)" stroke="rgba(217,182,117,0.65)" stroke-width="1.8"/>
+          </svg>
+          <p class="eyebrow crest-brand">SYNARCHY</p>
+          <h1 id="game-title" class="game-logo">NOËL</h1>
+          <p class="game-subtitle">CHRISTMAS <span>RUSH</span></p>
+        </div>
         <div class="pixel-rule"><span>✦</span></div>
         <p class="tagline">Collect peppermint. Dodge trouble. Beat your best.</p>
         <canvas id="home-art" width="640" height="300" role="img" aria-label="A pixel-art sleigh delivering gifts across a snowy village beneath a golden moon"></canvas>
@@ -445,5 +479,89 @@
     <span>AN ORIGINAL BRAND GAME BY TEAM SYNARCHY</span>
     <span>NO EXTERNAL ASSETS · PURE HTML / CSS / JS</span>
   </footer>
+
+  <!-- Frozen crystalline bokeh horizon inspired by winter glass depth-of-field. -->
+  <div class="frost-footer-horizon" aria-hidden="true">
+    <svg class="frost-meadow" viewBox="0 0 1440 220" preserveAspectRatio="xMidYMax slice" fill="none">
+      <defs>
+        <radialGradient id="fmGlowIce" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#B9DCE1" stop-opacity="0.65"/>
+          <stop offset="55%" stop-color="#B9DCE1" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="#102B25" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="fmGlowGold" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#FFE4A2" stop-opacity="0.72"/>
+          <stop offset="55%" stop-color="#D9B675" stop-opacity="0.26"/>
+          <stop offset="100%" stop-color="#102B25" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="fmGlowMint" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#8EC9A2" stop-opacity="0.52"/>
+          <stop offset="60%" stop-color="#255A4A" stop-opacity="0.16"/>
+          <stop offset="100%" stop-color="#102B25" stop-opacity="0"/>
+        </radialGradient>
+        <g id="fmPetal">
+          <path d="M0 -8 C -10 -34, -14 -56, 0 -70 C 14 -56, 10 -34, 0 -8 Z"/>
+          <line x1="0" y1="-10" x2="0" y2="-64" stroke="rgba(245,237,217,0.55)" stroke-width="1.6"/>
+        </g>
+        <g id="fmCrystal">
+          <use href="#fmPetal"/>
+          <use href="#fmPetal" transform="rotate(60)"/>
+          <use href="#fmPetal" transform="rotate(120)"/>
+          <use href="#fmPetal" transform="rotate(180)"/>
+          <use href="#fmPetal" transform="rotate(240)"/>
+          <use href="#fmPetal" transform="rotate(300)"/>
+          <circle cx="0" cy="0" r="10" fill="rgba(245,237,217,0.9)"/>
+        </g>
+        <g id="fmSharp">
+          <g stroke-width="3.2" stroke-linecap="round">
+            <line x1="0" y1="0" x2="0" y2="-68"/><path d="M0 -34 L-16 -46 M0 -34 L16 -46 M0 -52 L-11 -60 M0 -52 L11 -60"/>
+            <g transform="rotate(60)"><line x1="0" y1="0" x2="0" y2="-68"/><path d="M0 -34 L-16 -46 M0 -34 L16 -46 M0 -52 L-11 -60 M0 -52 L11 -60"/></g>
+            <g transform="rotate(120)"><line x1="0" y1="0" x2="0" y2="-68"/><path d="M0 -34 L-16 -46 M0 -34 L16 -46 M0 -52 L-11 -60 M0 -52 L11 -60"/></g>
+            <g transform="rotate(180)"><line x1="0" y1="0" x2="0" y2="-68"/><path d="M0 -34 L-16 -46 M0 -34 L16 -46 M0 -52 L-11 -60 M0 -52 L11 -60"/></g>
+            <g transform="rotate(240)"><line x1="0" y1="0" x2="0" y2="-68"/><path d="M0 -34 L-16 -46 M0 -34 L16 -46 M0 -52 L-11 -60 M0 -52 L11 -60"/></g>
+            <g transform="rotate(300)"><line x1="0" y1="0" x2="0" y2="-68"/><path d="M0 -34 L-16 -46 M0 -34 L16 -46 M0 -52 L-11 -60 M0 -52 L11 -60"/></g>
+          </g>
+          <polygon points="0,-16 14,-8 14,8 0,16 -14,8 -14,-8" fill="rgba(245,237,217,0.45)"/>
+        </g>
+        <filter id="fmBlurSoft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7"/></filter>
+        <filter id="fmBlurMid" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2"/></filter>
+        <filter id="fmBlurTiny" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.4"/></filter>
+      </defs>
+
+      <!-- Warm golden & glacial backlight halos -->
+      <ellipse cx="220" cy="215" rx="220" ry="120" fill="url(#fmGlowIce)"/>
+      <ellipse cx="720" cy="220" rx="340" ry="145" fill="url(#fmGlowGold)"/>
+      <ellipse cx="1180" cy="215" rx="260" ry="125" fill="url(#fmGlowMint)"/>
+      <ellipse cx="980" cy="225" rx="210" ry="110" fill="url(#fmGlowIce)"/>
+
+      <!-- Far soft bokeh snowflake blooms -->
+      <g filter="url(#fmBlurSoft)" opacity="0.62">
+        <g class="fm-bloom fm-b1" transform="translate(88 188) scale(1.15) rotate(12)" fill="#B9DCE1"><use href="#fmCrystal"/></g>
+        <g class="fm-bloom fm-b2" transform="translate(495 196) scale(1.55) rotate(-8)" fill="#FFE4A2"><use href="#fmCrystal"/></g>
+        <g class="fm-bloom fm-b3" transform="translate(765 202) scale(1.85) rotate(18)" fill="#B9DCE1"><use href="#fmCrystal"/></g>
+        <g class="fm-bloom fm-b4" transform="translate(1070 194) scale(1.45) rotate(-14)" fill="#8EC9A2"><use href="#fmCrystal"/></g>
+        <g class="fm-bloom fm-b5" transform="translate(1360 185) scale(1.2) rotate(9)" fill="#FFE4A2"><use href="#fmCrystal"/></g>
+      </g>
+
+      <!-- Mid frosted crystals -->
+      <g filter="url(#fmBlurMid)" opacity="0.78">
+        <g class="fm-bloom fm-b2" transform="translate(260 170) scale(0.95) rotate(22)" fill="#F5EDD9"><use href="#fmCrystal"/></g>
+        <g class="fm-bloom fm-b4" transform="translate(615 162) scale(0.82) rotate(-16)" fill="#B9DCE1"><use href="#fmCrystal"/></g>
+        <g class="fm-bloom fm-b1" transform="translate(925 168) scale(1.05) rotate(28)" fill="#FFE4A2"><use href="#fmCrystal"/></g>
+        <g class="fm-bloom fm-b3" transform="translate(1240 166) scale(0.92) rotate(-10)" fill="#F5EDD9"><use href="#fmCrystal"/></g>
+        <g class="fm-bloom fm-b5" transform="translate(345 104) scale(0.36) rotate(15)" fill="#FFE4A2"><use href="#fmCrystal"/></g>
+        <g class="fm-bloom fm-b2" transform="translate(1110 92) scale(0.32) rotate(-20)" fill="#B9DCE1"><use href="#fmCrystal"/></g>
+      </g>
+
+      <!-- Crisp foreground icy crystal accents -->
+      <g filter="url(#fmBlurTiny)" opacity="0.92">
+        <g class="fm-bloom fm-b3" transform="translate(155 200) scale(0.92) rotate(8)" stroke="#F5EDD9"><use href="#fmSharp"/></g>
+        <g class="fm-bloom fm-b1" transform="translate(390 198) scale(1.08) rotate(-12)" stroke="#B9DCE1"><use href="#fmSharp"/></g>
+        <g class="fm-bloom fm-b5" transform="translate(840 205) scale(1.12) rotate(24)" stroke="#F5EDD9"><use href="#fmSharp"/></g>
+        <g class="fm-bloom fm-b2" transform="translate(1015 196) scale(0.86) rotate(-18)" stroke="#FFE4A2"><use href="#fmSharp"/></g>
+        <g class="fm-bloom fm-b4" transform="translate(1310 200) scale(1.02) rotate(14)" stroke="#B9DCE1"><use href="#fmSharp"/></g>
+      </g>
+    </svg>
+  </div>
 </body>
 </html>
