@@ -2,16 +2,15 @@
   "use strict";
 
   /* ==========================================================================
-     NOËL — Christmas Rush | Phase A03: Obstacles & Collision System
+     NOËL — Christmas Rush | Phase A04: Collectibles, Scoring & Difficulty
      Author: Arnav Patel (Lead Gameplay Engineer)
-     Scope:  A01 foundation + A02 controls + A03 obstacle entities
-             (ice barriers, wooden crates, wrapped gift hazards), fairness-
-             first wave spawner with guaranteed consecutive reachability,
-             swept logical (lane, z) collision detection, 3-life damage
-             immunity, and bounded active entity cleanup.
-     Excluded (by A03 rules):
-             No peppermint collectibles, combo/scoring curve (A04), final
-             retro scenery artwork (A05), or leaderboard persistence.
+     Scope:  A01 foundation + A02 controls + A03 obstacles/swept collision +
+             A04 peppermint collectibles, distance + candy scoring model,
+             bounded combo multiplier (×1..×8) with single-reset decay,
+             and capped gradual difficulty progression.
+     Excluded (by A04 rules):
+             No persistent leaderboard storage (Karthik's scope) and no
+             final village scenery artwork (A05).
      ========================================================================== */
 
   // --------------------------------------------------------------------------
@@ -58,17 +57,31 @@
     HIT_FLASH_SECONDS: 0.25,
     SCORE_DIGITS: 6,
 
-    // Obstacles, fairness & swept logical collision (A03)
+    // Obstacles, fairness & swept logical collision (A03–A04)
     BASE_SPEED: 0.48, // z-units/sec (~2.08s horizon -> sleigh)
-    MAX_SPEED: 1.15, // z-units/sec (ramp curve completed in A04)
+    MAX_SPEED: 1.15, // z-units/sec (strictly capped peak difficulty)
+    RAMP_SECONDS: 90, // Smooth ramp duration to MAX_SPEED
     GRACE_SECONDS: 1.8, // Obstacle-free welcome window at start of run
-    SPAWN_INTERVAL_SECONDS: 1.35, // Conservative opening spacing
+    SPAWN_INTERVAL_SECONDS: 1.35, // Opening wave cadence
+    SPAWN_INTERVAL_MIN: 0.62, // Minimum late-game wave cadence (bounded by reaction floor)
     MIN_REACTION_SECONDS: 0.55, // Minimum reaction margin before a wave arrives
     DOUBLE_BLOCK_START_SEC: 15, // Allow 2-lane gates only after warm-up
     DESPAWN_Z: 1.18,
     MAX_OBSTACLES: 16,
     OBSTACLE_HIT_Z: 0.065, // Forgiving depth collision half-window
     OBSTACLE_HIT_LANE: 0.36, // Forgiving lane collision half-width
+
+    // Collectibles, scoring & combo model (A04)
+    METERS_PER_Z_UNIT: 28, // Logical distance conversion (~13.4 m/s -> 32.2 m/s)
+    SCORE_PER_METER: 1, // Passive survival points per meter
+    CANDY_POINTS: 100, // Base points per peppermint (multiplied by combo)
+    COMBO_MAX: 8, // Strict multiplier ceiling
+    COMBO_WINDOW_SEC: 4.5, // Seconds before combo resets without pickup
+    CANDY_HIT_Z: 0.095, // Generous depth pickup half-window
+    CANDY_HIT_LANE: 0.48, // Generous lane pickup half-width
+    MAX_COLLECTIBLES: 24,
+    MAX_POPUPS: 12,
+    POPUP_SECONDS: 0.85,
 
     // Bounded snow particles for minimal stage backdrop
     SNOW_COUNT: 36,
@@ -163,6 +176,7 @@
     // Active entity collections (bounded & cleaned each step)
     entities: {
       nextObstacleId: 1,
+      nextCollectibleId: 1,
       obstacles: [],
       collectibles: [],
       particles: [],
@@ -172,6 +186,7 @@
     // Spawner fairness state (ensures reachable safe path across waves)
     spawner: {
       timer: CONFIG.GRACE_SECONDS,
+      graceCandyTimer: 0.45,
       speed: CONFIG.BASE_SPEED,
       lastSafeLanes: [0, 1, 2],
       waveCount: 0,
@@ -196,7 +211,7 @@
       swipeTriggered: false,
     },
 
-    // Run metadata (scoring & difficulty formulas arrive in A04)
+    // Run metadata (runtime only; persistence owned by Karthik)
     run: {
       counter: 0,
       activeRunId: null,
@@ -205,6 +220,8 @@
       bestScore: 0,
       combo: 1,
       bestCombo: 1,
+      comboTimer: 0,
+      comboResetCount: 0,
       lives: CONFIG.MAX_LIVES,
       distance: 0,
       candies: 0,
@@ -386,12 +403,24 @@
     return OBSTACLE_TYPES[index];
   }
 
+  function computeSpeedForElapsed(elapsedSeconds) {
+    const safeElapsed = Math.max(0, Number(elapsedSeconds) || 0);
+    const progress = Math.min(1, safeElapsed / CONFIG.RAMP_SECONDS);
+    return CONFIG.BASE_SPEED + (CONFIG.MAX_SPEED - CONFIG.BASE_SPEED) * progress;
+  }
+
   function computeMinWaveInterval(speed) {
-    // Reaction time needed for worst-case single lane shift + human margin
+    const safeSpeed = Math.max(speed, CONFIG.BASE_SPEED);
+    const progress = Math.min(
+      1,
+      (safeSpeed - CONFIG.BASE_SPEED) / Math.max(CONFIG.MAX_SPEED - CONFIG.BASE_SPEED, 0.01)
+    );
+    const targetInterval =
+      CONFIG.SPAWN_INTERVAL_SECONDS -
+      (CONFIG.SPAWN_INTERVAL_SECONDS - CONFIG.SPAWN_INTERVAL_MIN) * progress;
+    // Always preserve reaction floor (single lane switch + human reaction margin)
     const safeReaction = CONFIG.MIN_REACTION_SECONDS + CONFIG.LANE_SWITCH_SECONDS;
-    // Also ensure physical Z-gap scales cleanly with current speed
-    const physicalSpacing = 0.55 / Math.max(speed, 0.25);
-    return Math.max(CONFIG.SPAWN_INTERVAL_SECONDS, safeReaction, physicalSpacing);
+    return Math.max(CONFIG.SPAWN_INTERVAL_MIN, safeReaction, targetInterval);
   }
 
   function buildFairWave(elapsedSeconds, speed, lastSafeLanes, randomFn) {
@@ -427,6 +456,134 @@
     return { blockedLanes, safeLanes };
   }
 
+  function createCollectible(lane, zOffset) {
+    const id = state.entities.nextCollectibleId;
+    state.entities.nextCollectibleId += 1;
+    const startZ = Math.max(0, zOffset || 0);
+    return {
+      id,
+      type: "peppermint",
+      lane,
+      z: startZ,
+      prevZ: startZ,
+      collected: false,
+      status: "active", // "active" | "collected" | "missed"
+    };
+  }
+
+  function spawnCollectible(lane, zOffset) {
+    if (state.entities.collectibles.length >= CONFIG.MAX_COLLECTIBLES) {
+      return false;
+    }
+    state.entities.collectibles.push(createCollectible(lane, zOffset));
+    return true;
+  }
+
+  function spawnScorePopup(lane, z, text) {
+    if (state.entities.particles.length >= CONFIG.MAX_POPUPS) {
+      state.entities.particles.shift();
+    }
+    state.entities.particles.push({
+      lane,
+      z,
+      text,
+      age: 0,
+      maxAge: CONFIG.POPUP_SECONDS,
+    });
+  }
+
+  function resetCombo() {
+    // Single-reset guard: prevents missed pickups or duplicate events resetting repeatedly
+    if (state.run.combo === 1 && state.run.comboTimer === 0) {
+      return false;
+    }
+    state.run.combo = 1;
+    state.run.comboTimer = 0;
+    state.run.comboResetCount += 1;
+    return true;
+  }
+
+  function isCollectiblePicked(item, playerLane) {
+    const minZ = Math.min(item.prevZ, item.z);
+    const maxZ = Math.max(item.prevZ, item.z);
+    const zOverlap =
+      maxZ >= CONFIG.PLAYER_Z - CONFIG.CANDY_HIT_Z &&
+      minZ <= CONFIG.PLAYER_Z + CONFIG.CANDY_HIT_Z;
+    if (!zOverlap) return false;
+    return Math.abs(item.lane - playerLane) <= CONFIG.CANDY_HIT_LANE;
+  }
+
+  function applyCandyPickup(item) {
+    if (item.collected || item.status !== "active") {
+      return 0; // Duplicate pickup guard
+    }
+    item.collected = true;
+    item.status = "collected";
+
+    // Award points using earned multiplier (1st=100x1, 5th=100x5, 8th+=100x8)
+    const earnedCombo = state.run.combo;
+    const points = CONFIG.CANDY_POINTS * earnedCombo;
+    state.run.score += points;
+    state.run.candies += 1;
+    state.run.bestCombo = Math.max(state.run.bestCombo, earnedCombo);
+
+    // Step multiplier up for the next consecutive candy (strictly capped)
+    state.run.combo = Math.min(CONFIG.COMBO_MAX, state.run.combo + 1);
+    state.run.comboTimer = CONFIG.COMBO_WINDOW_SEC;
+
+    spawnScorePopup(item.lane, CONFIG.PLAYER_Z - 0.04, "+" + points);
+    return points;
+  }
+
+  function updateCollectibles(stepDt) {
+    // During opening grace window, send welcoming center candies
+    if (state.timing.elapsedSeconds < CONFIG.GRACE_SECONDS && state.spawner.waveCount === 0) {
+      state.spawner.graceCandyTimer -= stepDt;
+      if (state.spawner.graceCandyTimer <= 0) {
+        spawnCollectible(CONFIG.DEFAULT_LANE, 0);
+        state.spawner.graceCandyTimer = 0.65;
+      }
+    }
+
+    const items = state.entities.collectibles;
+    const playerLane = state.player.visualLane;
+    const survivors = [];
+
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      item.prevZ = item.z;
+      item.z += state.spawner.speed * stepDt;
+
+      if (!item.collected && item.status === "active" && isCollectiblePicked(item, playerLane)) {
+        applyCandyPickup(item);
+        continue; // Remove collected candy immediately
+      }
+
+      if (item.status === "active" && item.z > CONFIG.PLAYER_Z + CONFIG.CANDY_HIT_Z) {
+        item.status = "missed"; // Marked once; does not double-reset combo
+      }
+
+      if (item.z <= CONFIG.DESPAWN_Z) {
+        survivors.push(item);
+      }
+    }
+
+    state.entities.collectibles = survivors;
+  }
+
+  function updatePopups(stepDt) {
+    const list = state.entities.particles;
+    const survivors = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const p = list[i];
+      p.age += stepDt;
+      if (p.age < p.maxAge) {
+        survivors.push(p);
+      }
+    }
+    state.entities.particles = survivors;
+  }
+
   function spawnObstacleWave() {
     if (state.entities.obstacles.length >= CONFIG.MAX_OBSTACLES) {
       return false;
@@ -446,6 +603,12 @@
       const lane = toSpawn[i];
       const type = pickObstacleType(state.spawner.waveCount + i);
       state.entities.obstacles.push(createObstacle(lane, type));
+    }
+
+    // Place a peppermint collectible along the guaranteed safe lane to guide the player
+    if (wave.safeLanes.length > 0) {
+      const candyLane = wave.safeLanes[state.spawner.waveCount % wave.safeLanes.length];
+      spawnCollectible(candyLane, 0);
     }
 
     state.spawner.lastSafeLanes = wave.safeLanes;
@@ -475,7 +638,7 @@
     }
 
     state.run.lives = Math.max(0, state.run.lives - 1);
-    state.run.combo = 1;
+    resetCombo();
     state.player.invulnTimer = CONFIG.INVULN_SECONDS;
     state.player.hitFlashTimer = CONFIG.HIT_FLASH_SECONDS;
 
@@ -577,6 +740,52 @@
     }
   }
 
+  function drawCollectible(item) {
+    const pos = project(item.lane, item.z);
+    const x = Math.round(pos.x);
+    const bob = Math.sin(state.timing.elapsedSeconds * 7 + item.id) * 4 * pos.scale;
+    const y = Math.round(pos.y - 26 * pos.scale + bob);
+    const r = Math.max(5, Math.round(20 * pos.scale));
+    const { COLORS } = CONFIG;
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(13, 28, 43, 0.2)";
+    ctx.fillRect(x - Math.round(r * 0.7), Math.round(pos.y) - 2, Math.round(r * 1.4), Math.max(3, Math.round(6 * pos.scale)));
+
+    // Peppermint disc (cranberry outer + ivory cross-swirl + gold glint)
+    ctx.fillStyle = COLORS.cranberry;
+    ctx.fillRect(x - r, y - Math.round(r * 0.7), r * 2, Math.round(r * 1.4));
+    ctx.fillRect(x - Math.round(r * 0.7), y - r, Math.round(r * 1.4), r * 2);
+
+    ctx.fillStyle = COLORS.ivory;
+    const inner = Math.max(2, Math.round(r * 0.42));
+    ctx.fillRect(x - inner, y - Math.round(r * 0.85), inner * 2, Math.round(r * 1.7));
+    ctx.fillRect(x - Math.round(r * 0.85), y - inner, Math.round(r * 1.7), inner * 2);
+
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(x - Math.round(r * 0.28), y - Math.round(r * 0.28), Math.max(2, Math.round(r * 0.56)), Math.max(2, Math.round(r * 0.56)));
+  }
+
+  function drawPopups() {
+    const list = state.entities.particles;
+    if (list.length === 0 || typeof ctx.fillText !== "function") return;
+
+    ctx.save();
+    ctx.font = 'bold 20px ui-monospace, Menlo, monospace';
+    ctx.textAlign = "center";
+    for (let i = 0; i < list.length; i += 1) {
+      const p = list[i];
+      const pos = project(p.lane, p.z);
+      const lift = (p.age / p.maxAge) * 44;
+      ctx.globalAlpha = Math.max(0, 1 - p.age / p.maxAge);
+      ctx.fillStyle = CONFIG.COLORS.midnight;
+      ctx.fillText(p.text, Math.round(pos.x) + 2, Math.round(pos.y - 54 - lift) + 2);
+      ctx.fillStyle = CONFIG.COLORS.gold;
+      ctx.fillText(p.text, Math.round(pos.x), Math.round(pos.y - 54 - lift));
+    }
+    ctx.restore();
+  }
+
   function render() {
     if (!ctx) return;
 
@@ -655,13 +864,20 @@
     }
     ctx.setLineDash([]);
 
-    // Draw active obstacles back-to-front (far z -> near z)
-    const drawList = state.entities.obstacles
-      .filter((obs) => obs.status !== "hit")
-      .slice()
-      .sort((a, b) => a.z - b.z);
-    for (let i = 0; i < drawList.length; i += 1) {
-      drawObstacle(drawList[i]);
+    // Draw active obstacles and peppermint collectibles back-to-front (far z -> near z)
+    const drawItems = [];
+    for (let i = 0; i < state.entities.obstacles.length; i += 1) {
+      const obs = state.entities.obstacles[i];
+      if (obs.status !== "hit") drawItems.push({ kind: "obs", z: obs.z, ref: obs });
+    }
+    for (let i = 0; i < state.entities.collectibles.length; i += 1) {
+      const c = state.entities.collectibles[i];
+      if (!c.collected) drawItems.push({ kind: "candy", z: c.z, ref: c });
+    }
+    drawItems.sort((a, b) => a.z - b.z);
+    for (let i = 0; i < drawItems.length; i += 1) {
+      if (drawItems[i].kind === "obs") drawObstacle(drawItems[i].ref);
+      else drawCollectible(drawItems[i].ref);
     }
 
     // Placeholder sleigh marker at projected logical player position with tilt
@@ -700,6 +916,9 @@
       const flake = flakes[i];
       ctx.fillRect(Math.round(flake.x), Math.round(flake.y), flake.size, flake.size);
     }
+
+    // Floating candy score popups
+    drawPopups();
   }
 
   // --------------------------------------------------------------------------
@@ -729,6 +948,22 @@
     state.timing.elapsedSeconds += stepDt;
     state.timing.stepCount += 1;
 
+    // Gradual, capped difficulty progression
+    state.spawner.speed = computeSpeedForElapsed(state.timing.elapsedSeconds);
+
+    // Distance & survival score (active PLAYING state only)
+    const distDelta = state.spawner.speed * stepDt * CONFIG.METERS_PER_Z_UNIT;
+    state.run.distance += distDelta;
+    state.run.score += distDelta * CONFIG.SCORE_PER_METER;
+
+    // Combo decay timer (resets once on expiry)
+    if (state.run.comboTimer > 0) {
+      state.run.comboTimer = Math.max(0, state.run.comboTimer - stepDt);
+      if (state.run.comboTimer === 0) {
+        resetCombo();
+      }
+    }
+
     if (state.player.invulnTimer > 0) {
       state.player.invulnTimer = Math.max(0, state.player.invulnTimer - stepDt);
     }
@@ -737,11 +972,13 @@
     }
 
     updatePlayerMotion(stepDt);
+    updateCollectibles(stepDt);
     const gameEnded = updateObstacles(stepDt);
     if (gameEnded) {
       return; // Stop all remaining simulation work after final-life game over
     }
 
+    updatePopups(stepDt);
     updateSnow(stepDt);
   }
 
@@ -823,6 +1060,8 @@
     state.run.score = 0;
     state.run.combo = 1;
     state.run.bestCombo = 1;
+    state.run.comboTimer = 0;
+    state.run.comboResetCount = 0;
     state.run.lives = CONFIG.MAX_LIVES;
     state.run.distance = 0;
     state.run.candies = 0;
@@ -834,11 +1073,13 @@
     state.player.hitFlashTimer = 0;
 
     state.entities.nextObstacleId = 1;
+    state.entities.nextCollectibleId = 1;
     state.entities.obstacles = [];
     state.entities.collectibles = [];
     state.entities.particles = [];
 
     state.spawner.timer = CONFIG.GRACE_SECONDS;
+    state.spawner.graceCandyTimer = 0.45;
     state.spawner.speed = CONFIG.BASE_SPEED;
     state.spawner.lastSafeLanes = [0, 1, 2];
     state.spawner.waveCount = 0;
@@ -1152,10 +1393,18 @@
       laneIndex: state.player.laneIndex,
       visualLane: state.player.visualLane,
       invulnTimer: state.player.invulnTimer,
-      lives: state.run.lives,
+      speed: state.spawner.speed,
+      score: Math.floor(state.run.score),
+      distance: Math.floor(state.run.distance),
+      candies: state.run.candies,
       combo: state.run.combo,
+      bestCombo: state.run.bestCombo,
+      comboTimer: state.run.comboTimer,
+      comboResetCount: state.run.comboResetCount,
+      lives: state.run.lives,
       elapsedSeconds: state.timing.elapsedSeconds,
       obstacleCount: state.entities.obstacles.length,
+      collectibleCount: state.entities.collectibles.length,
       obstacles: state.entities.obstacles.map((o) => ({
         id: o.id,
         type: o.type,
@@ -1165,6 +1414,14 @@
         collided: o.collided,
         status: o.status,
       })),
+      collectibles: state.entities.collectibles.map((c) => ({
+        id: c.id,
+        lane: c.lane,
+        z: c.z,
+        prevZ: c.prevZ,
+        collected: c.collected,
+        status: c.status,
+      })),
     };
   }
 
@@ -1173,8 +1430,11 @@
     GAME_STATES,
     OBSTACLE_TYPES,
     buildFairWave,
+    computeSpeedForElapsed,
     computeMinWaveInterval,
     isObstacleColliding,
+    isCollectiblePicked,
+    applyCandyPickup,
     getSnapshot,
     startGame,
     pauseGame,
