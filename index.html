@@ -66,6 +66,15 @@
         <p id="mode-help" class="mode-help">Pick a mode, then start your Christmas run.</p>
       </fieldset>
 
+      <section class="social-challenge" aria-labelledby="challenge-title">
+        <h2 id="challenge-title">CHALLENGE A FRIEND</h2>
+        <p>Enter a NOËL code to race a score target offline.</p>
+        <label class="sr-only" for="challenge-code">Challenge code</label>
+        <input id="challenge-code" maxlength="24" placeholder="NOEL-S-1K2..." autocomplete="off">
+        <button id="apply-challenge-button" class="small-button" type="button">LOAD CHALLENGE</button>
+        <p id="challenge-status" role="status" aria-live="polite"></p>
+      </section>
+
       <nav class="main-menu" aria-label="Main menu">
         <button id="play-button" class="menu-button menu-button-primary" type="button">
           <span class="menu-cursor" aria-hidden="true">▶</span><span>START GAME</span><kbd>ENTER</kbd>
@@ -142,6 +151,13 @@
       <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
       <p id="save-score-status" class="score-save-status" role="status" aria-live="polite"></p>
       <button id="restart-button" class="text-button" type="button">PLAY AGAIN</button>
+      <div class="social-share-panel">
+        <button id="create-challenge-button" class="small-button" type="button">CREATE CHALLENGE CODE</button>
+        <p id="challenge-share-code" class="share-code" aria-live="polite"></p>
+        <button id="postcard-button" class="small-button" type="button">COPY SCORE POSTCARD</button>
+        <p id="social-share-status" class="score-save-status" role="status" aria-live="polite"></p>
+        <p id="challenge-result" class="score-save-status" role="status" aria-live="polite"></p>
+      </div>
       <button id="home-button" class="text-button" type="button">MAIN MENU</button>
     </section>
 
