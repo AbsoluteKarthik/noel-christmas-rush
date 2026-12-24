@@ -2162,6 +2162,7 @@
       document.documentElement.dataset &&
       document.documentElement.dataset.noelRunMode === "local-duel");
     const challengeConfig = !isLocalDuel ? state.challenge.config : null;
+    if (isLocalDuel) state.challenge.config = null;
     // A challenge code locks the world; vehicle selection remains cosmetic.
     state.worldId = challengeConfig ? challengeConfig.worldId : readSelectedWorldId();
     state.vehicleId = readSelectedVehicleId();
