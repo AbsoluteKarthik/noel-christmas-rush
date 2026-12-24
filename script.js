@@ -59,6 +59,12 @@
 
     // Bounded snow particles for minimal stage backdrop
     SNOW_COUNT: 36,
+    ENTITY_SPAWN_SECONDS: 1.05,
+    ENTITY_SPEED: 0.34,
+    PLAYER_HIT_Z: 0.88,
+    ENTITY_HIT_WINDOW: 0.075,
+    DISTANCE_SCORE_PER_SECOND: 12,
+    CANDY_SCORE: 100,
 
     // Approved NOËL 1990s retro Christmas palette
     COLORS: Object.freeze({
@@ -144,6 +150,7 @@
       accumulator: 0,
       elapsedSeconds: 0,
       stepCount: 0,
+      spawnTimer: 0.55,
     },
 
     // Input-state foundation (active pointer guards prevent multi-touch doubles)
@@ -156,7 +163,7 @@
       swipeTriggered: false,
     },
 
-    // Run metadata (scoring & difficulty formulas arrive in A04)
+    // Run metadata
     run: {
       counter: 0,
       activeRunId: null,
@@ -405,7 +412,37 @@
     }
     ctx.setLineDash([]);
 
-    // Placeholder sleigh marker at projected logical player position with tilt
+    // Obstacles and peppermint collectibles are drawn in perspective order.
+    const drawEntity = (entity, type) => {
+      const pos = project(entity.lane, entity.z);
+      const size = Math.max(9, Math.round(34 * pos.scale));
+      const x = Math.round(pos.x);
+      const y = Math.round(pos.y);
+      if (type === "obstacle") {
+        // Pixel pine-tree obstacle
+        ctx.fillStyle = "#5A3928";
+        ctx.fillRect(x - Math.max(2, size * 0.09), y - size * 0.08, Math.max(4, size * 0.18), size * 0.58);
+        ctx.fillStyle = "#174B3A";
+        ctx.fillRect(x - size * 0.42, y - size * 0.62, size * 0.84, size * 0.28);
+        ctx.fillRect(x - size * 0.32, y - size * 0.86, size * 0.64, size * 0.28);
+        ctx.fillStyle = COLORS.gold;
+        ctx.fillRect(x - 3, y - size * 0.88, 6, 6);
+      } else {
+        // Peppermint candy token
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(x - size * 0.34, y - size * 0.34, size * 0.68, size * 0.68);
+        ctx.fillStyle = COLORS.cranberry;
+        ctx.fillRect(x - size * 0.25, y - size * 0.25, size * 0.18, size * 0.18);
+        ctx.fillRect(x + size * 0.08, y + size * 0.08, size * 0.18, size * 0.18);
+        ctx.fillRect(x + size * 0.08, y - size * 0.25, size * 0.18, size * 0.18);
+        ctx.fillRect(x - size * 0.25, y + size * 0.08, size * 0.18, size * 0.18);
+      }
+    };
+
+    state.entities.obstacles.forEach((entity) => drawEntity(entity, "obstacle"));
+    state.entities.collectibles.forEach((entity) => drawEntity(entity, "candy"));
+
+    // Player marker at projected logical position with tilt
     const playerPos = project(state.player.visualLane, CONFIG.PLAYER_Z);
     const sleighX = Math.round(playerPos.x);
     const sleighY = Math.round(playerPos.y);
@@ -456,11 +493,79 @@
     }
   }
 
+  function spawnEntity() {
+    // One entity per wave keeps every wave readable and leaves a route through.
+    const lane = Math.floor(Math.random() * CONFIG.LANE_COUNT);
+    const type = Math.random() < 0.68 ? "obstacle" : "candy";
+    state.entities[type === "obstacle" ? "obstacles" : "collectibles"].push({
+      lane,
+      z: 0.02,
+      speed: CONFIG.ENTITY_SPEED + Math.min(state.timing.elapsedSeconds * 0.003, 0.12),
+      hit: false,
+    });
+  }
+
+  function updateEntityCollection(collection, stepDt, type) {
+    for (let i = collection.length - 1; i >= 0; i -= 1) {
+      const entity = collection[i];
+      entity.z += entity.speed * stepDt;
+
+      const inPlayerZone =
+        entity.z >= CONFIG.PLAYER_HIT_Z &&
+        entity.z <= CONFIG.PLAYER_HIT_Z + CONFIG.ENTITY_HIT_WINDOW;
+
+      if (inPlayerZone && entity.lane === state.player.laneIndex && !entity.hit) {
+        entity.hit = true;
+
+        if (type === "obstacle") {
+          state.run.lives = Math.max(0, state.run.lives - 1);
+          state.run.combo = 1;
+          if (state.run.lives === 0) {
+            collection.splice(i, 1);
+            endGame();
+            return;
+          }
+        } else {
+          state.run.candies += 1;
+          state.run.score += CONFIG.CANDY_SCORE * state.run.combo;
+          state.run.combo = Math.min(state.run.combo + 1, 9);
+          state.run.bestCombo = Math.max(state.run.bestCombo, state.run.combo);
+        }
+
+        collection.splice(i, 1);
+        continue;
+      }
+
+      if (entity.z > 1.12) {
+        collection.splice(i, 1);
+      }
+    }
+  }
+
+  function updateGameplayEntities(stepDt) {
+    state.timing.spawnTimer -= stepDt;
+    if (state.timing.spawnTimer <= 0) {
+      spawnEntity();
+      state.timing.spawnTimer = Math.max(
+        0.62,
+        CONFIG.ENTITY_SPAWN_SECONDS - Math.min(state.timing.elapsedSeconds * 0.008, 0.22)
+      );
+    }
+
+    state.run.distance += CONFIG.ENTITY_SPEED * stepDt * 100;
+    state.run.score += CONFIG.DISTANCE_SCORE_PER_SECOND * stepDt;
+
+    updateEntityCollection(state.entities.obstacles, stepDt, "obstacle");
+    if (state.status !== GAME_STATES.PLAYING) return;
+    updateEntityCollection(state.entities.collectibles, stepDt, "candy");
+  }
+
   function updateFixed(stepDt) {
     state.timing.elapsedSeconds += stepDt;
     state.timing.stepCount += 1;
     updatePlayerMotion(stepDt);
     updateSnow(stepDt);
+    updateGameplayEntities(stepDt);
   }
 
   function tick(timestamp) {
@@ -498,7 +603,12 @@
     updateHud();
     render();
 
-    state.timing.rafId = window.requestAnimationFrame(tick);
+    // A collision can end the run during a fixed update; do not queue another frame.
+    if (state.status === GAME_STATES.PLAYING) {
+      state.timing.rafId = window.requestAnimationFrame(tick);
+    } else {
+      state.timing.rafId = null;
+    }
   }
 
   function startLoop() {
@@ -549,6 +659,7 @@
     state.timing.elapsedSeconds = 0;
     state.timing.stepCount = 0;
     state.timing.accumulator = 0;
+    state.timing.spawnTimer = 0.55;
 
     state.input.leftHeld = false;
     state.input.rightHeld = false;
