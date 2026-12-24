@@ -901,19 +901,55 @@
     targetCtx.fillRect(x + Math.round(w * 0.44), y + Math.round(h * 0.54), Math.max(4, Math.round(w * 0.14)), Math.round(h * 0.46));
   }
 
-  function paintStaticBackdrop(targetCtx) {
+  function drawStringLights(targetCtx, x1, y1, x2, y2, bulbCount) {
+    const colors = [
+      CONFIG.COLORS.windowGlow,
+      CONFIG.COLORS.cranberry,
+      CONFIG.COLORS.ivory,
+      CONFIG.COLORS.gold,
+    ];
+    // Subtle dark garland wire with gentle parabolic sag
+    targetCtx.strokeStyle = CONFIG.COLORS.midnight;
+    targetCtx.lineWidth = 2;
+    targetCtx.beginPath();
+    targetCtx.moveTo(x1, y1);
+    for (let s = 1; s <= bulbCount; s += 1) {
+      const t = s / bulbCount;
+      const sx = x1 + (x2 - x1) * t;
+      const sag = Math.sin(Math.PI * t) * 10;
+      targetCtx.lineTo(Math.round(sx), Math.round(y1 + (y2 - y1) * t + sag));
+    }
+    targetCtx.stroke();
+
+    // Alternating festive pixel bulbs
+    for (let i = 1; i < bulbCount; i += 1) {
+      const t = i / bulbCount;
+      const bx = Math.round(x1 + (x2 - x1) * t);
+      const sag = Math.sin(Math.PI * t) * 10;
+      const by = Math.round(y1 + (y2 - y1) * t + sag);
+      targetCtx.fillStyle = colors[i % colors.length];
+      targetCtx.fillRect(bx - 2, by, 4, 4);
+    }
+  }
+
+  function paintStaticBackdrop(targetCtx, padX) {
+    const offset = Math.max(0, padX || 0);
     const W = CONFIG.CANVAS_WIDTH;
+    const totalW = W + offset * 2;
     const H = CONFIG.CANVAS_HEIGHT;
     const horizonY = CONFIG.HORIZON_Y;
     const { COLORS } = CONFIG;
 
-    // 1. Stepped night sky gradient
+    // 1. Stepped night sky gradient (covers full parallax-oversized width)
     const skyGrad = targetCtx.createLinearGradient(0, 0, 0, horizonY);
     skyGrad.addColorStop(0, COLORS.skyTop);
     skyGrad.addColorStop(0.55, COLORS.skyMid);
     skyGrad.addColorStop(1, COLORS.skyBottom);
     targetCtx.fillStyle = skyGrad;
-    targetCtx.fillRect(0, 0, W, horizonY);
+    targetCtx.fillRect(0, 0, totalW, horizonY);
+
+    targetCtx.save();
+    if (offset > 0) targetCtx.translate(offset, 0);
 
     // 2. Deterministic crisp pixel stars
     const stars = [
@@ -989,26 +1025,34 @@
       drawPixelPine(targetCtx, horizonTrees[i], horizonY + 2, 0.36 + (i % 3) * 0.08, i % 2 === 0);
     }
 
-    // 6. Snow plain with subtle contour drift bands
+    // 5b. Festive string-light garlands draped between village cottages
+    drawStringLights(targetCtx, 92, horizonY - 22, 170, horizonY - 18, 6);
+    drawStringLights(targetCtx, 636, horizonY - 24, 718, horizonY - 18, 6);
+
+    // 6. Snow plain with subtle contour drift bands (extended for parallax)
     targetCtx.fillStyle = COLORS.snowGround;
-    targetCtx.fillRect(0, horizonY, W, H - horizonY);
+    targetCtx.fillRect(-offset, horizonY, totalW, H - horizonY);
     targetCtx.fillStyle = COLORS.snowShade;
-    targetCtx.fillRect(0, horizonY + 46, W, 16);
-    targetCtx.fillRect(0, horizonY + 138, W, 22);
-    targetCtx.fillRect(0, horizonY + 250, W, 30);
+    targetCtx.fillRect(-offset, horizonY + 46, totalW, 16);
+    targetCtx.fillRect(-offset, horizonY + 138, totalW, 22);
+    targetCtx.fillRect(-offset, horizonY + 250, totalW, 30);
+
+    targetCtx.restore();
   }
+
+  const PARALLAX_PAD_PX = 24;
 
   function buildStaticBackdropCache() {
     backdropCache = null;
     if (typeof document.createElement !== "function") return false;
     const offscreen = document.createElement("canvas");
     if (!offscreen || typeof offscreen.getContext !== "function") return false;
-    offscreen.width = CONFIG.CANVAS_WIDTH;
+    offscreen.width = CONFIG.CANVAS_WIDTH + PARALLAX_PAD_PX * 2;
     offscreen.height = CONFIG.CANVAS_HEIGHT;
     const offCtx = offscreen.getContext("2d");
     if (!offCtx) return false;
     offCtx.imageSmoothingEnabled = false;
-    paintStaticBackdrop(offCtx);
+    paintStaticBackdrop(offCtx, PARALLAX_PAD_PX);
     backdropCache = offscreen;
     return true;
   }
@@ -1257,18 +1301,27 @@
     ctx.save();
     if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
 
-    // 1. Cached static Silent Village backdrop (1 blit per frame when supported)
+    // 1. Cached static Silent Village backdrop with controlled lane parallax
+    const parallaxX = state.reducedMotion
+      ? 0
+      : Math.max(
+          -PARALLAX_PAD_PX + 2,
+          Math.min(PARALLAX_PAD_PX - 2, Math.round(-(state.player.visualLane - 1) * 14))
+        );
     if (backdropCache && typeof ctx.drawImage === "function") {
-      ctx.drawImage(backdropCache, 0, 0);
+      ctx.drawImage(backdropCache, -PARALLAX_PAD_PX + parallaxX, 0);
     } else {
-      paintStaticBackdrop(ctx);
+      paintStaticBackdrop(ctx, 0);
     }
 
-    // 2. Subtle twinkle sparkles in the sky (respects reduced motion)
+    // 2. Subtle twinkle sparkles & pulsing string-light accent (respects reduced motion)
     if (!state.reducedMotion && Math.floor(state.timing.elapsedSeconds * 3) % 2 === 0) {
       ctx.fillStyle = COLORS.gold;
-      ctx.fillRect(190, 90, 4, 4);
-      ctx.fillRect(562, 56, 4, 4);
+      ctx.fillRect(190 + parallaxX, 90, 4, 4);
+      ctx.fillRect(562 + parallaxX, 56, 4, 4);
+      ctx.fillStyle = COLORS.windowGlow;
+      ctx.fillRect(131 + parallaxX, horizonY - 11, 4, 4);
+      ctx.fillRect(677 + parallaxX, horizonY - 12, 4, 4);
     }
 
     // 3. Three-lane snowy trail
@@ -1296,7 +1349,7 @@
     ctx.closePath();
     ctx.fill();
 
-    // Golden track rails
+    // Golden track rails + scrolling peppermint candy-striped lane markers
     ctx.strokeStyle = COLORS.trackEdge;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -1305,6 +1358,21 @@
     ctx.moveTo(topRightX, horizonY);
     ctx.lineTo(botRightX, H);
     ctx.stroke();
+
+    // Alternating cranberry & ivory peppermint markers along outer track borders
+    const stripeCount = 10;
+    const stripeScroll = (state.run.distance / CONFIG.METERS_PER_Z_UNIT) * 0.65;
+    for (let i = 0; i < stripeCount; i += 1) {
+      const z = ((i / stripeCount) + stripeScroll) % 1;
+      if (z < 0.05 || z > 1.02) continue;
+      const pL = project(-0.56, z);
+      const pR = project(2.56, z);
+      const mw = Math.max(4, Math.round(12 * pL.scale));
+      const mh = Math.max(4, Math.round(16 * pL.scale));
+      ctx.fillStyle = i % 2 === 0 ? COLORS.cranberry : COLORS.ivory;
+      ctx.fillRect(Math.round(pL.x - mw / 2), Math.round(pL.y - mh), mw, mh);
+      ctx.fillRect(Math.round(pR.x - mw / 2), Math.round(pR.y - mh), mw, mh);
+    }
 
     // Animated lane dividers matching distance scroll
     ctx.strokeStyle = COLORS.laneDash;
