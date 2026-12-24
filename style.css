@@ -1,0 +1,19 @@
+:root {
+  color-scheme: dark;
+  --color-bg: #10251f;
+  --color-text: #fff8e8;
+  --color-accent: #b91c32;
+  --color-gold: #f3c66b;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: system-ui, sans-serif;
+}
+main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+canvas { display: block; max-width: 100%; height: auto; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
