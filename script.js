@@ -5675,11 +5675,219 @@
     io.observe(horizon);
   }
 
+  function createCodedTreeController() {
+    const screen = byId("achievement-screen");
+    const host = document.querySelector(".achievement-tree");
+    if (!screen || !host) return null;
+    const motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const canvas = document.createElement("canvas");
+    canvas.id = "coded-tree-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    host.insertBefore(canvas, host.firstChild);
+    host.classList.add("has-coded-tree");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    // Build deterministic character grid resembling a shimmering Fairy ASCII Christmas tree.
+    const COLS = 39;
+    const ROWS = 31;
+    const glyphs = "#%@*+~oO.";
+    const cells = [];
+    const hash = (x, y) => {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return n - Math.floor(n);
+    };
+
+    for (let r = 0; r < ROWS; r++) {
+      let halfW = 0;
+      let kind = "canopy";
+      if (r <= 3) {
+        // Golden star crown
+        halfW = r === 0 ? 0 : r === 1 ? 1 : r === 2 ? 2 : 1;
+        kind = "star";
+      } else if (r <= 25) {
+        // Tiered evergreen flares
+        const t = (r - 4) / 21;
+        const tierWave = ((r - 4) % 6) * 0.95;
+        halfW = Math.round(1.6 + t * 14.5 + tierWave * 0.85);
+      } else if (r <= 28) {
+        halfW = 2;
+        kind = "trunk";
+      } else {
+        // Subtle dotted reflection pool beneath the tree
+        halfW = r === 29 ? 11 : 7;
+        kind = "floor";
+      }
+      const mid = (COLS - 1) / 2;
+      for (let c = 0; c < COLS; c++) {
+        const dx = Math.abs(c - mid);
+        if (dx > halfW + 0.25) continue;
+        const h = hash(c, r);
+        if (kind === "floor") {
+          if (h < 0.42) continue;
+          cells.push({ c, r, ch: h > 0.78 ? "*" : "·", kind: "floor", phase: h * 6.28 });
+          continue;
+        }
+        if (kind === "trunk") {
+          cells.push({ c, r, ch: h > 0.5 ? "#" : "%", kind: "trunk", phase: h * 6.28 });
+          continue;
+        }
+        if (kind === "star") {
+          cells.push({ c, r, ch: r === 2 && dx < 1.2 ? "@" : (h > 0.45 ? "#" : "*"), kind: "star", phase: h * 6.28 });
+          continue;
+        }
+        // Subtle natural silhouette jitter at branch tips
+        if (dx > halfW - 0.7 && h < 0.22) continue;
+        const garlandBand = Math.abs(((c - mid) * 0.38 + r) % 6.2 - 3.1) < 0.62;
+        const isLight = garlandBand && h > 0.28;
+        const ch = isLight ? (h > 0.68 ? "O" : "@") : glyphs[Math.floor(h * glyphs.length)];
+        cells.push({
+          c,
+          r,
+          ch,
+          kind: isLight ? "light" : "canopy",
+          phase: h * 6.28,
+          shade: Math.min(3, Math.floor(h * 4)),
+          colorIdx: Math.floor(h * 100) % 4
+        });
+      }
+    }
+
+    const snow = Array.from({ length: 18 }, (_, i) => ({
+      x: hash(i, 7) * 280,
+      y: hash(i, 13) * 340,
+      vy: 14 + (i % 4) * 5,
+      ch: i % 3 === 0 ? "*" : "·",
+      phase: i * 1.1
+    }));
+
+    const canopyColors = ["#1e5e46", "#2c7a56", "#3f966a", "#5cb382"];
+    const lightColors = ["#ffe4a2", "#f5edd9", "#e8636c", "#b9dce1"];
+
+    let rafId = 0;
+    let lastTime = 0;
+    let elapsed = 0;
+
+    function getUnlockedRatio() {
+      const list = host.querySelectorAll(".tree-ornaments li");
+      if (!list.length) return 0.6;
+      const unlocked = host.querySelectorAll(".tree-ornaments li.is-unlocked").length;
+      return unlocked / list.length;
+    }
+
+    function drawFrame(dt) {
+      const rect = host.getBoundingClientRect();
+      const w = Math.max(200, Math.round(rect.width || 280));
+      const h = Math.max(240, Math.round(rect.height || 340));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      // Soft ambient golden aura behind the coded tree
+      const glow = ctx.createRadialGradient(w * 0.5, h * 0.56, 10, w * 0.5, h * 0.56, w * 0.58);
+      glow.addColorStop(0, "rgba(255, 228, 162, 0.14)");
+      glow.addColorStop(0.55, "rgba(63, 150, 106, 0.10)");
+      glow.addColorStop(1, "rgba(7, 22, 16, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+
+      const reduce = Boolean(motionQuery && motionQuery.matches);
+      const ratio = getUnlockedRatio();
+      const cellW = w / (COLS + 2);
+      const cellH = (h - 24) / (ROWS + 1);
+      const startX = cellW * 1.5;
+      const startY = 18;
+      ctx.font = "700 " + Math.max(8, Math.round(cellH * 0.98)) + "px ui-monospace, 'SF Mono', Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < cells.length; i++) {
+        const cell = cells[i];
+        const px = startX + cell.c * cellW;
+        const py = startY + cell.r * cellH;
+        const pulse = reduce ? 0.9 : 0.45 + 0.55 * Math.abs(Math.sin(elapsed * 2.2 + cell.phase));
+        if (cell.kind === "star") {
+          ctx.globalAlpha = 0.78 + pulse * 0.22;
+          ctx.fillStyle = pulse > 0.72 ? "#fff5d6" : "#ffe4a2";
+        } else if (cell.kind === "trunk") {
+          ctx.globalAlpha = 0.88;
+          ctx.fillStyle = cell.ch === "#" ? "#8c5634" : "#b77e4c";
+        } else if (cell.kind === "floor") {
+          ctx.globalAlpha = (0.16 + 0.28 * ratio) * pulse;
+          ctx.fillStyle = "#ffe4a2";
+        } else if (cell.kind === "light") {
+          const lit = (cell.c + cell.r) % 10 <= Math.max(2, Math.round(ratio * 10));
+          ctx.globalAlpha = lit ? 0.65 + pulse * 0.35 : 0.28 + pulse * 0.15;
+          ctx.fillStyle = lit ? lightColors[cell.colorIdx] : "#2b6b50";
+        } else {
+          ctx.globalAlpha = 0.56 + pulse * 0.34;
+          ctx.fillStyle = canopyColors[cell.shade];
+        }
+        ctx.fillText(cell.ch, px, py);
+      }
+
+      // Falling delicate coded snow specks
+      ctx.fillStyle = "#f5edd9";
+      for (let i = 0; i < snow.length; i++) {
+        const s = snow[i];
+        if (!reduce && dt > 0) {
+          s.y = (s.y + s.vy * dt) % h;
+          s.x = (s.x + Math.sin(elapsed + s.phase) * 8 * dt + w) % w;
+        }
+        ctx.globalAlpha = reduce ? 0.35 : 0.22 + 0.32 * Math.abs(Math.sin(elapsed * 1.4 + s.phase));
+        ctx.fillText(s.ch, (s.x / 280) * w, (s.y / 340) * h);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function stop() {
+      if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
+      lastTime = 0;
+    }
+
+    function canAnimate() {
+      return !screen.hidden && !document.hidden && !(motionQuery && motionQuery.matches);
+    }
+
+    function tick(now) {
+      rafId = 0;
+      if (!canAnimate()) return;
+      const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+      lastTime = now;
+      elapsed += dt;
+      drawFrame(dt);
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    function sync() {
+      if (screen.hidden) { stop(); return; }
+      drawFrame(0);
+      if (canAnimate()) {
+        if (!rafId) rafId = window.requestAnimationFrame(tick);
+      } else {
+        stop();
+      }
+    }
+
+    const observer = typeof MutationObserver === "function" ? new MutationObserver(sync) : null;
+    if (observer) observer.observe(screen, { attributes: true, attributeFilter: ["hidden"] });
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("resize", sync);
+    if (motionQuery && motionQuery.addEventListener) motionQuery.addEventListener("change", sync);
+    return { sync };
+  }
+
   function init() {
     const diorama = createHomeDioramaController();
     if (diorama) diorama.sync();
     const ambientSnow = createAmbientSnowController();
     if (ambientSnow) ambientSnow.sync();
+    const codedTree = createCodedTreeController();
+    if (codedTree) codedTree.sync();
     initFrostFooterReveal();
     const settings = document.querySelector(".run-settings");
     const summary = byId("selection-summary");
