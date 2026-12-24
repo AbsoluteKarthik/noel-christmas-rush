@@ -3081,7 +3081,7 @@
 
   function validRun(event) {
     const detail = event && event.detail;
-    if (!detail || typeof detail !== "object" || detail.mode !== "arcade") return null;
+    if (!detail || typeof detail !== "object" || detail.mode === "challenge-duel") return null;
     if (
       typeof detail.runId !== "string" ||
       detail.runId.length === 0 ||
