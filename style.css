@@ -1221,6 +1221,51 @@ body.is-arcade { padding: 0; overflow: hidden; }
   letter-spacing: 0.03em;
   color: var(--gold);
 }
+
+/* Topbar crystal emblem pill (matches Royal Crystal Crest). */
+.brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(217, 182, 117, 0.45);
+  background: rgba(7, 22, 16, 0.58);
+  backdrop-filter: blur(8px);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.brand-pill:hover {
+  border-color: rgba(255, 228, 162, 0.78);
+  box-shadow: 0 0 14px rgba(185, 220, 225, 0.18);
+}
+.brand-crystal {
+  flex: none;
+  display: block;
+}
+.brand-team {
+  color: rgba(217, 182, 117, 0.9);
+  font: 700 11px/1 var(--pixel);
+  letter-spacing: 0.28em;
+}
+.brand-dot {
+  color: rgba(185, 220, 225, 0.55);
+  font-size: 13px;
+  line-height: 1;
+}
+.brand-word {
+  font: 900 16px/1 var(--display);
+  letter-spacing: 0.14em;
+  background: linear-gradient(180deg, #F5EDD9 0%, #B9DCE1 60%, rgba(185, 220, 225, 0.55) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 8px rgba(185, 220, 225, 0.28));
+}
+@media (max-width: 420px) {
+  .brand-pill { gap: 7px; padding: 5px 10px 5px 8px; }
+  .brand-team { font-size: 9px; letter-spacing: 0.18em; }
+  .brand-word { font-size: 14px; }
+}
 @keyframes logo-glow {
   0%, 100% { filter: drop-shadow(0 0 10px rgba(255, 228, 162, 0.22)); }
   50% { filter: drop-shadow(0 0 22px rgba(255, 228, 162, 0.45)); }
