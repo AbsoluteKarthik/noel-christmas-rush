@@ -1125,7 +1125,7 @@ body.is-arcade { padding: 0; overflow: hidden; }
 .is-arcade .topbar, .is-arcade .page-footer, .is-arcade .cabinet-topline, .is-arcade .cabinet-bottomline { display: none; }
 .is-arcade .cabinet { width: 100%; max-width: 1080px; padding: 0; border: 0; outline: 0; box-shadow: none; }
 .is-arcade .game-screen {
-  display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
   gap: 8px; min-height: 0; height: 100vh; height: 100dvh;
   padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   overflow: hidden;
@@ -1489,3 +1489,20 @@ body.is-arcade .frost-footer-horizon {
     animation: none !important;
   }
 }
+
+
+/* Arcade power-up status strip */
+.powerup-status {
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid rgba(139, 211, 230, .55);
+  background: rgba(6, 21, 15, .88);
+  color: var(--gold-bright);
+  font: 700 9px/1.35 var(--pixel);
+  letter-spacing: .35px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.is-arcade .powerup-status { margin: 0; padding: 4px 8px; font-size: clamp(7px, 1.6vw, 9px); }
