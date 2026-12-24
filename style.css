@@ -1672,6 +1672,30 @@ body.is-arcade .frost-footer-horizon {
 }
 .page-footer {
   padding: 16px 6px 4px;
-  border-top: 1px solid rgba(217, 182, 117, 0.16);
+  border-top: 1px solid rgba(217, 182, 117, 0.18);
   color: #9cb2a6;
+}
+@keyframes heart-glow {
+  0%, 100% { transform: scale(1); text-shadow: 0 0 6px rgba(217, 71, 79, 0.45); }
+  50% { transform: scale(1.22); text-shadow: 0 0 12px rgba(255, 228, 162, 0.72), 0 0 18px rgba(217, 71, 79, 0.65); }
+}
+.north-pole-heart {
+  display: inline-block;
+  color: var(--cranberry-bright);
+  animation: heart-glow 2.2s ease-in-out infinite;
+}
+@media (max-width: 760px) {
+  .cabinet-bottomline {
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 8px;
+    text-align: center;
+  }
+  .page-footer {
+    gap: 8px;
+    padding: 14px 6px 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .north-pole-heart { animation: none !important; }
 }
