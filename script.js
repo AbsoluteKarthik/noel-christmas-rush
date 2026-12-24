@@ -4618,6 +4618,8 @@
     if (!result) {
       const panel = byId("challenge-results-panel");
       if (panel) panel.hidden = false;
+      const resultsButton = byId("challenge-results-button");
+      if (resultsButton) resultsButton.hidden = false;
       const summary = byId("challenge-result-summary");
       if (summary) summary.textContent = "This result exceeded the supported result-code range and could not be recorded.";
       activeRun = null;
