@@ -4649,6 +4649,13 @@
     if (opponentInput) opponentInput.addEventListener("input", () => {
       opponentInput.setCustomValidity("");
     });
+    document.addEventListener("noel:challengeclear", () => {
+      const panel = byId("challenge-results-panel");
+      const resultsButton = byId("challenge-results-button");
+      if (panel) panel.hidden = true;
+      if (resultsButton) resultsButton.hidden = true;
+      currentEntry = null;
+    });
     document.addEventListener("noel:runstart", onRunStart);
     document.addEventListener("noel:gameover", onGameOver);
     document.addEventListener("noel:runabandon", onRunAbandon);
