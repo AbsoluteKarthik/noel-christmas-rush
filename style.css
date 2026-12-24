@@ -1086,3 +1086,50 @@ textarea:focus-visible, a:focus-visible {
   .challenge-results-panel .duel-actions { flex-direction: column; }
   .challenge-results-panel .duel-actions button { width: min(100%, 280px); }
 }
+
+
+/* Team polish — compact in-game layout and clearer home-screen actions. */
+.home-screen .moon {
+  top: 2%;
+  right: 4%;
+  width: 56px;
+}
+.menu-button-primary {
+  min-height: 72px;
+  font-size: 18px;
+}
+
+/* Keep the playfield dominant on phones without crushing the portrait HUD. */
+@media (max-width: 760px) {
+  body:has(#game-screen:not([hidden])) .topbar,
+  body:has(#game-screen:not([hidden])) .page-footer,
+  body:has(#game-screen:not([hidden])) .cabinet-topline,
+  body:has(#game-screen:not([hidden])) .cabinet-bottomline {
+    display: none;
+  }
+  body:has(#game-screen:not([hidden])) .game-screen {
+    padding: 8px;
+  }
+  body:has(#game-screen:not([hidden])) .game-heading {
+    margin-bottom: 6px;
+  }
+  body:has(#game-screen:not([hidden])) .game-heading > div {
+    display: none;
+  }
+  body:has(#game-screen:not([hidden])) .hud {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  body:has(#game-screen:not([hidden])) .game-controls {
+    padding-top: 10px;
+  }
+}
+
+/* Five HUD columns become too tight on narrow portrait phones: keep three. */
+@media (max-width: 420px) {
+  body:has(#game-screen:not([hidden])) .hud {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+}
