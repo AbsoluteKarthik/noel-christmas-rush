@@ -2033,3 +2033,114 @@
     init();
   }
 })();
+
+
+// A11: local leaderboard. Separate from the engine; consumes completed-run events.
+(() => {
+  "use strict";
+  const KEY = "noel.leaderboard.v1";
+  const LIMIT = 10;
+  let entries = [];
+  let pending = null;
+  let saved = false;
+  let best = 0;
+  let storageAvailable = true;
+  const byId = (id) => document.getElementById(id);
+  const integer = (n, min = 0) => Number.isSafeInteger(n) && n >= min;
+  const nameOf = (value) => typeof value === "string"
+    ? value.trim().replace(/[^a-zA-Z0-9 ]/g, "").slice(0, 12).trim().toUpperCase() || "PLAYER 1"
+    : "PLAYER 1";
+
+  function validRun(r) {
+    return r && typeof r.runId === "string" && r.runId.length > 0 && r.runId.length <= 128 &&
+      integer(r.score) && integer(r.distance) && integer(r.candies) && integer(r.bestCombo, 1);
+  }
+  function ranked(rows) {
+    const seen = new Set();
+    return rows.filter((r) => {
+      if (!validRun(r) || seen.has(r.runId)) return false;
+      seen.add(r.runId);
+      return true;
+    }).sort((a, b) => b.score - a.score).slice(0, LIMIT);
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.entries)) return;
+      entries = ranked(data.entries).map((r) => ({ ...r, name: nameOf(r.name) }));
+      best = Math.max(integer(data.best) ? data.best : 0, ...entries.map((r) => r.score));
+    } catch (_) {
+      storageAvailable = false;
+    }
+  }
+  function persist() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ entries, best }));
+      storageAvailable = true;
+    } catch (_) {
+      storageAvailable = false;
+    }
+  }
+  function syncBest() {
+    document.dispatchEvent(new CustomEvent("noel:bestscore", { detail: { bestScore: best } }));
+  }
+  function render() {
+    const list = byId("leaderboard-list");
+    const empty = byId("leaderboard-empty");
+    if (list) {
+      list.textContent = "";
+      entries.forEach((r, i) => {
+        const item = document.createElement("li");
+        item.textContent = (i + 1) + ". " + nameOf(r.name) + " — " + r.score;
+        list.appendChild(item);
+      });
+    }
+    if (empty) empty.hidden = entries.length > 0;
+  }
+  function onComplete(event) {
+    const r = event.detail;
+    if (!validRun(r)) return;
+    pending = Object.freeze({ runId: r.runId, score: r.score, distance: r.distance,
+      candies: r.candies, bestCombo: r.bestCombo });
+    saved = entries.some((entry) => entry.runId === pending.runId);
+    best = Math.max(best, pending.score);
+    persist();
+    syncBest();
+    const button = byId("save-score-button");
+    if (button) button.disabled = saved;
+    const input = byId("player-name");
+    if (input) input.value = "";
+    render();
+  }
+  function saveScore() {
+    if (!pending || saved) return;
+    const input = byId("player-name");
+    entries = ranked([...entries, { ...pending, name: nameOf(input && input.value) }]);
+    saved = true;
+    persist();
+    render();
+    const button = byId("save-score-button");
+    if (button) {
+      button.disabled = true;
+      button.textContent = storageAvailable ? "SCORE SAVED" : "SAVED FOR SESSION";
+    }
+  }
+  function initLeaderboard() {
+    load();
+    syncBest();
+    render();
+    const button = byId("save-score-button");
+    if (button) button.addEventListener("click", saveScore);
+    document.addEventListener("noel:gameover", (event) => {
+      if (button) button.textContent = "SAVE SCORE";
+      onComplete(event);
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initLeaderboard, { once: true });
+  } else {
+    initLeaderboard();
+  }
+})();
