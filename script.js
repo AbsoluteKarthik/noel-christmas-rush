@@ -1,13 +1,13 @@
 "use strict";
 
 /* ==========================================================================
-   NOËL — Christmas Rush | Phase A01: Game Engine Foundation
+   NOËL — Christmas Rush | Phase A02: Player Movement & Controls
    Author: Arnav Patel (Lead Gameplay Engineer)
-   Scope:  Central state, lifecycle, single RAF loop, screen navigation,
-           minimal retro Canvas stage, and public engine contract.
+   Scope:  A01 foundation + smooth frame-rate-independent lane switching,
+           sleigh tilt, keyboard repeat guard, deduplicated touch/button
+           controls, canvas swipe detection, and blur-safe pause handling.
    Note:   Leaderboard persistence belongs to Karthik (listens to noel:gameover).
-           Gameplay obstacles, collisions, scoring, and full pixel art arrive
-           in phases A02–A05.
+           Obstacles, collisions, scoring, and full pixel art arrive in A03–A05.
    ========================================================================== */
 
 // --------------------------------------------------------------------------
@@ -21,9 +21,12 @@ const CONFIG = {
   // Prevent physics jumps when the tab is suspended or lags
   MAX_DELTA_SECONDS: 0.05,
 
-  // Core lane & run defaults (expanded in A02–A04)
+  // Core lane & run defaults (expanded in A03–A04)
   LANE_COUNT: 3,
   DEFAULT_LANE: 1, // Center lane (0 = left, 1 = center, 2 = right)
+  LANE_SWITCH_SECONDS: 0.11, // Smooth visual slide duration
+  TILT_MAX_RADIANS: 0.18, // Subtle lean during lane switch
+  SWIPE_THRESHOLD_PX: 28, // Minimum horizontal drag for swipe
   MAX_LIVES: 3,
   SCORE_DIGITS: 6,
 
@@ -82,8 +85,16 @@ const state = {
   distance: 0,
   candies: 0,
 
-  // Player lane state (0 = left, 1 = center, 2 = right)
+  // Player lane state (logical discrete lane + smooth visual position)
   laneIndex: CONFIG.DEFAULT_LANE,
+  visualLane: CONFIG.DEFAULT_LANE,
+  tilt: 0,
+
+  // Active pointer swipe tracking (prevents multi-touch double triggers)
+  activePointerId: null,
+  swipeStartX: 0,
+  swipeStartY: 0,
+  swipeTriggered: false,
 
   // Lightweight background particles (bounded array, reused each frame)
   snowflakes: [],
@@ -311,24 +322,28 @@ function render() {
   }
   ctx.setLineDash([]);
 
-  // Minimal sleigh marker showing active lane (full sprite art in A05)
+  // Minimal sleigh marker showing smoothly interpolated lane & tilt (full sprite art in A05)
   const playerY = H - 86;
-  const laneRatio = (state.laneIndex + 0.5) / CONFIG.LANE_COUNT;
+  const laneRatio = (state.visualLane + 0.5) / CONFIG.LANE_COUNT;
   const sleighX = Math.round(botLeftX + (botRightX - botLeftX) * laneRatio);
 
-  // Sleigh shadow
+  // Sleigh shadow (stays flat on snow)
   ctx.fillStyle = "rgba(13, 28, 43, 0.28)";
   ctx.fillRect(sleighX - 42, playerY + 26, 84, 12);
 
-  // Sleigh body (cranberry + gold rails)
+  // Sleigh body (cranberry + gold rails) with subtle lane-change tilt
+  ctx.save();
+  ctx.translate(sleighX, playerY + 4);
+  ctx.rotate(state.tilt);
   ctx.fillStyle = COLORS.gold;
-  ctx.fillRect(sleighX - 40, playerY + 18, 80, 8);
+  ctx.fillRect(-40, 14, 80, 8);
   ctx.fillStyle = COLORS.cranberry;
-  ctx.fillRect(sleighX - 36, playerY - 12, 72, 30);
+  ctx.fillRect(-36, -16, 72, 30);
   ctx.fillStyle = COLORS.gold;
-  ctx.fillRect(sleighX - 36, playerY - 12, 72, 5);
+  ctx.fillRect(-36, -16, 72, 5);
   ctx.fillStyle = COLORS.ivory;
-  ctx.fillRect(sleighX - 18, playerY - 26, 36, 14);
+  ctx.fillRect(-18, -30, 36, 14);
+  ctx.restore();
 
   // Pixel snowfall
   ctx.fillStyle = COLORS.ivory;
@@ -341,8 +356,25 @@ function render() {
 // --------------------------------------------------------------------------
 // 7. FRAME-RATE-INDEPENDENT GAME LOOP (Single Loop Guarantee)
 // --------------------------------------------------------------------------
+function updatePlayerMotion(dt) {
+  // Frame-rate-independent exponential smoothing toward target lane
+  const timeConstant = CONFIG.LANE_SWITCH_SECONDS * 0.35;
+  const alpha = 1 - Math.exp(-dt / Math.max(timeConstant, 0.01));
+  const diff = state.laneIndex - state.visualLane;
+
+  if (Math.abs(diff) < 0.002) {
+    state.visualLane = state.laneIndex;
+    state.tilt = 0;
+  } else {
+    state.visualLane += diff * alpha;
+    const clampedDiff = Math.max(-1, Math.min(1, diff));
+    state.tilt = clampedDiff * CONFIG.TILT_MAX_RADIANS;
+  }
+}
+
 function update(dt) {
   state.elapsedSeconds += dt;
+  updatePlayerMotion(dt);
   updateSnow(dt);
   updateHud();
 }
@@ -389,8 +421,16 @@ function stopLoop() {
 // --------------------------------------------------------------------------
 // 8. PUBLIC GAME ENGINE LIFECYCLE CONTRACT
 // --------------------------------------------------------------------------
+function clearActiveSwipe() {
+  state.activePointerId = null;
+  state.swipeStartX = 0;
+  state.swipeStartY = 0;
+  state.swipeTriggered = false;
+}
+
 function startGame() {
   stopLoop();
+  clearActiveSwipe();
 
   state.activeRunId = generateRunId();
   state.gameOverDispatched = false;
@@ -403,6 +443,8 @@ function startGame() {
   state.distance = 0;
   state.candies = 0;
   state.laneIndex = CONFIG.DEFAULT_LANE;
+  state.visualLane = CONFIG.DEFAULT_LANE;
+  state.tilt = 0;
 
   if (dom["pause-overlay"]) {
     dom["pause-overlay"].hidden = true;
@@ -420,6 +462,7 @@ function pauseGame() {
   }
 
   stopLoop();
+  clearActiveSwipe();
   state.status = "paused";
 
   if (dom["pause-overlay"]) {
@@ -466,6 +509,7 @@ function endGame() {
   }
 
   stopLoop();
+  clearActiveSwipe();
   state.status = "gameover";
 
   if (state.score > state.bestScore) {
@@ -493,19 +537,42 @@ function endGame() {
 
 function returnToHome() {
   stopLoop();
+  clearActiveSwipe();
   state.status = "idle";
   showScreen("home-screen");
 }
 
 // --------------------------------------------------------------------------
-// 9. EVENT BINDING (Minimal A01 controls; full swipe/input polish in A02)
+// 9. INPUT & EVENT BINDING (A02: Deduplicated keyboard, buttons & swipe)
 // --------------------------------------------------------------------------
+function isTypingTarget(target) {
+  if (!target || !target.tagName) return false;
+  const tag = String(target.tagName).toUpperCase();
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target.isContentEditable);
+}
+
 function handleKeyDown(event) {
+  // Never hijack typing inside #player-name or other form controls
+  if (isTypingTarget(event.target)) {
+    return;
+  }
+
+  // One key press = one lane switch or toggle (ignore OS key auto-repeat)
+  if (event.repeat) {
+    return;
+  }
+
   const key = event.key;
 
   if (state.screen === "home-screen" && key === "Enter") {
     event.preventDefault();
     startGame();
+    return;
+  }
+
+  if (state.screen === "game-over-screen" && key === "Enter") {
+    event.preventDefault();
+    restartGame();
     return;
   }
 
@@ -529,8 +596,66 @@ function handleKeyDown(event) {
   }
 }
 
+function handleCanvasPointerDown(event) {
+  if (state.status !== "playing") return;
+  if (state.activePointerId !== null) return; // Ignore secondary touches
+
+  state.activePointerId = event.pointerId;
+  state.swipeStartX = event.clientX;
+  state.swipeStartY = event.clientY;
+  state.swipeTriggered = false;
+}
+
+function handleCanvasPointerMove(event) {
+  if (state.status !== "playing") return;
+  if (event.pointerId !== state.activePointerId || state.swipeTriggered) return;
+
+  const dx = event.clientX - state.swipeStartX;
+  const dy = event.clientY - state.swipeStartY;
+
+  // Require deliberate horizontal swipe (ignore mostly vertical gestures)
+  if (Math.abs(dx) >= CONFIG.SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    state.swipeTriggered = true;
+    if (dx < 0) {
+      moveLeft();
+    } else {
+      moveRight();
+    }
+  }
+}
+
+function handleCanvasPointerEnd(event) {
+  if (event.pointerId === state.activePointerId) {
+    clearActiveSwipe();
+  }
+}
+
+function bindDirectionalButton(element, action) {
+  if (!element) return;
+  // Use pointerdown for mouse/touch (zero 300ms delay) and click only for keyboard activation (detail === 0)
+  if (typeof window.PointerEvent === "function") {
+    element.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      action();
+    });
+    element.addEventListener("click", (event) => {
+      if (event.detail === 0) {
+        action();
+      }
+    });
+  } else {
+    element.addEventListener("click", action);
+  }
+}
+
 function handleVisibilityChange() {
   if (document.hidden && state.status === "playing") {
+    pauseGame();
+  }
+}
+
+function handleWindowBlur() {
+  if (state.status === "playing") {
     pauseGame();
   }
 }
@@ -544,12 +669,20 @@ function bindEvents() {
   if (dom["resume-button"]) dom["resume-button"].addEventListener("click", resumeGame);
   if (dom["restart-button"]) dom["restart-button"].addEventListener("click", restartGame);
   if (dom["home-button"]) dom["home-button"].addEventListener("click", returnToHome);
-  if (dom["left-button"]) dom["left-button"].addEventListener("click", moveLeft);
-  if (dom["right-button"]) dom["right-button"].addEventListener("click", moveRight);
+  bindDirectionalButton(dom["left-button"], moveLeft);
+  bindDirectionalButton(dom["right-button"], moveRight);
+
+  if (dom["game-canvas"]) {
+    dom["game-canvas"].addEventListener("pointerdown", handleCanvasPointerDown);
+    dom["game-canvas"].addEventListener("pointermove", handleCanvasPointerMove);
+    dom["game-canvas"].addEventListener("pointerup", handleCanvasPointerEnd);
+    dom["game-canvas"].addEventListener("pointercancel", handleCanvasPointerEnd);
+  }
 
   if (dom["instructions-button"]) {
     dom["instructions-button"].addEventListener("click", () => {
       stopLoop();
+      clearActiveSwipe();
       state.status = "idle";
       showScreen("instructions-screen");
     });
@@ -560,6 +693,7 @@ function bindEvents() {
   if (dom["leaderboard-button"]) {
     dom["leaderboard-button"].addEventListener("click", () => {
       stopLoop();
+      clearActiveSwipe();
       state.status = "idle";
       showScreen("leaderboard-screen");
     });
@@ -570,6 +704,7 @@ function bindEvents() {
 
   document.addEventListener("keydown", handleKeyDown);
   document.addEventListener("visibilitychange", handleVisibilityChange);
+  window.addEventListener("blur", handleWindowBlur);
 }
 
 // --------------------------------------------------------------------------
