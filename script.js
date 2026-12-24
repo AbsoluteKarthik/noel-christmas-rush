@@ -189,7 +189,7 @@
   });
   const POWERUP_ORDER = Object.freeze(["shield", "magnet", "slow-motion", "double-points"]);
   const POWERUP_DROP_EVERY_WAVES = 12;
-  const POWERUP_FIRST_WAVE = 8;
+  const POWERUP_FIRST_WAVE = 6;
   const POWERUP_SLOW_SCALE = 0.68;
 
   function hashChallengeSeed(seedCode) {
