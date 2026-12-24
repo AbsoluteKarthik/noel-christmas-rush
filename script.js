@@ -61,6 +61,7 @@
     SNOW_COUNT: 36,
     ENTITY_SPAWN_SECONDS: 1.05,
     ENTITY_SPEED: 0.34,
+    TIME_ATTACK_SECONDS: 60,
     PLAYER_HIT_Z: 0.88,
     ENTITY_HIT_WINDOW: 0.075,
     DISTANCE_SCORE_PER_SECOND: 12,
@@ -176,6 +177,7 @@
       lives: CONFIG.MAX_LIVES,
       distance: 0,
       candies: 0,
+      mode: "solo_rush",
       powerups: { shield: 0, magnet: 0, boost: 0 },
     },
   };
@@ -263,12 +265,21 @@
     return "run-" + Date.now() + "-" + state.run.counter;
   }
 
+  function getSelectedGameMode() {
+    const selected = document.querySelector('input[name="game-mode"]:checked');
+    return selected && selected.value === "time_attack" ? "time_attack" : "solo_rush";
+  }
+
   function updateHud() {
     if (dom["score-value"]) dom["score-value"].textContent = formatScore(state.run.score);
     if (dom["best-score-value"]) dom["best-score-value"].textContent = formatScore(state.run.bestScore);
     if (dom["combo-value"]) dom["combo-value"].textContent = "×" + state.run.combo;
     if (dom["lives-value"]) dom["lives-value"].textContent = formatLives(state.run.lives);
-    if (dom["time-value"]) dom["time-value"].textContent = String(Math.floor(state.timing.elapsedSeconds)).padStart(2, "0");
+    const timeValue = state.run.mode === "time_attack"
+      ? Math.max(0, Math.ceil(CONFIG.TIME_ATTACK_SECONDS - state.timing.elapsedSeconds))
+      : Math.floor(state.timing.elapsedSeconds);
+    if (dom["time-value"]) dom["time-value"].textContent = String(timeValue).padStart(2, "0");
+    if (dom["mode-label"]) dom["mode-label"].textContent = state.run.mode === "time_attack" ? "TIME ATTACK · 60 SECONDS" : "SOLO RUSH · ENDLESS";
     if (dom["final-score-value"]) dom["final-score-value"].textContent = formatScore(state.run.score);
   }
 
@@ -653,7 +664,8 @@
     // One entity per wave keeps every wave readable and leaves a route through.
     const lane = Math.floor(Math.random() * CONFIG.LANE_COUNT);
     const roll = Math.random();
-    const speed = CONFIG.ENTITY_SPEED + Math.min(state.timing.elapsedSeconds * 0.003, 0.12);
+    const modeSpeed = state.run.mode === "time_attack" ? 1.15 : 1;
+    const speed = CONFIG.ENTITY_SPEED * modeSpeed + Math.min(state.timing.elapsedSeconds * 0.003, 0.12);
     if (roll < 0.10) {
       const kinds = ["shield", "magnet", "boost"];
       state.entities.powerups.push({ lane, z: 0.02, speed, hit: false, kind: kinds[Math.floor(Math.random() * kinds.length)] });
@@ -734,17 +746,24 @@
   }
 
   function updateGameplayEntities(stepDt) {
+    if (state.run.mode === "time_attack" && state.timing.elapsedSeconds >= CONFIG.TIME_ATTACK_SECONDS) {
+      endGame();
+      return;
+    }
+
     state.timing.spawnTimer -= stepDt;
     if (state.timing.spawnTimer <= 0) {
       spawnEntity();
+      const baseSpawnSeconds = state.run.mode === "time_attack" ? 0.82 : CONFIG.ENTITY_SPAWN_SECONDS;
       state.timing.spawnTimer = Math.max(
-        0.62,
-        CONFIG.ENTITY_SPAWN_SECONDS - Math.min(state.timing.elapsedSeconds * 0.008, 0.22)
+        0.52,
+        baseSpawnSeconds - Math.min(state.timing.elapsedSeconds * 0.008, 0.22)
       );
     }
 
     state.run.distance += CONFIG.ENTITY_SPEED * stepDt * 100;
-    state.run.score += CONFIG.DISTANCE_SCORE_PER_SECOND * stepDt;
+    const scorePace = state.run.mode === "time_attack" ? 1.5 : 1;
+    state.run.score += CONFIG.DISTANCE_SCORE_PER_SECOND * scorePace * stepDt;
 
     updateEntityCollection(state.entities.obstacles, stepDt, "obstacle");
     if (state.status !== GAME_STATES.PLAYING) return;
@@ -862,6 +881,7 @@
 
   function startGame() {
     stopLoop();
+    state.run.mode = getSelectedGameMode();
     resetRunState();
     transitionTo(GAME_STATES.PLAYING);
 
@@ -1090,6 +1110,11 @@
 
   function bindEvents() {
     if (dom["play-button"]) dom["play-button"].addEventListener("click", startGame);
+    document.querySelectorAll('input[name="game-mode"]').forEach((input) => {
+      input.addEventListener("change", () => {
+        if (state.screen === "home-screen") updateHud();
+      });
+    });
     if (dom["pause-button"]) dom["pause-button"].addEventListener("click", pauseGame);
     if (dom["resume-button"]) dom["resume-button"].addEventListener("click", resumeGame);
     if (dom["restart-button"]) dom["restart-button"].addEventListener("click", restartGame);
