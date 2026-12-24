@@ -155,3 +155,51 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
+
+/* Phase 07 — accessible game-mode selector */
+.mode-picker {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: #071710e8;
+  box-shadow: 5px 5px #07120e;
+}
+.mode-picker legend {
+  padding: 0 7px;
+  color: var(--gold);
+  font: 700 10px var(--pixel);
+  letter-spacing: 1.5px;
+}
+.mode-option { position: relative; display: block; margin-top: 8px; cursor: pointer; }
+.mode-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.mode-card {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid #6b806e;
+  background: #102b22;
+  color: var(--ivory);
+}
+.mode-card strong { color: var(--gold-bright); font: 700 11px var(--pixel); letter-spacing: 1px; }
+.mode-card small { color: var(--muted); font-size: 11px; }
+.mode-option input:checked + .mode-card {
+  border-color: var(--gold-bright);
+  background: #a5223538;
+  box-shadow: inset 3px 0 var(--gold);
+}
+.mode-option input:focus-visible + .mode-card {
+  outline: 3px solid var(--gold-bright);
+  outline-offset: 3px;
+}
+.mode-help { margin: 9px 0 0; color: #9eb6a3; font: 10px/1.5 var(--pixel); }
+.game-mode-label { margin: 8px 0 0; color: var(--gold); font: 700 10px var(--pixel); letter-spacing: 1.5px; }
+@media (max-width: 760px) {
+  .mode-picker { width: min(100%, 340px); justify-self: center; }
+}
