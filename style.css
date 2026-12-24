@@ -732,3 +732,62 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
   .duel-actions { flex-direction: column; }
   .duel-actions button { width: min(100%, 280px); }
 }
+
+
+/* A13 — shared arcade mode selection and separated score categories. */
+.arcade-mode-picker {
+  grid-column: 1 / -1;
+  width: min(100%, 760px);
+  margin: 0 auto 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: #071710e8;
+  box-shadow: 5px 5px #07120e;
+}
+.arcade-mode-picker legend {
+  padding: 0 7px;
+  color: var(--gold);
+  font: 700 10px var(--pixel);
+  letter-spacing: 1.5px;
+}
+.arcade-mode-option { display: inline-block; width: min(100%, 320px); margin: 5px 8px 0 0; cursor: pointer; }
+.arcade-mode-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.arcade-mode-card {
+  min-height: 66px;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #6b806e;
+  background: #102b22;
+  color: var(--ivory);
+}
+.arcade-mode-card strong { color: var(--gold-bright); font: 700 11px var(--pixel); letter-spacing: 1px; }
+.arcade-mode-card small { color: var(--muted); font-size: 11px; }
+.arcade-mode-option input:checked + .arcade-mode-card {
+  border-color: var(--gold-bright);
+  background: #a5223538;
+  box-shadow: inset 3px 0 var(--gold);
+}
+.arcade-mode-option input:focus-visible + .arcade-mode-card { outline: 3px solid var(--gold-bright); outline-offset: 3px; }
+.arcade-mode-help { margin: 9px 0 0; color: #9eb6a3; font: 10px/1.5 var(--pixel); }
+.game-mode-label { margin: 7px 0 0; color: var(--gold); font: 700 10px var(--pixel); letter-spacing: 1.5px; }
+.leaderboard-filter-label { display: block; margin: 18px 0 7px; color: var(--gold); font: 700 10px var(--pixel); letter-spacing: 1px; }
+.leaderboard-mode-filter {
+  min-width: 220px;
+  padding: 10px 12px;
+  border: 1px solid var(--gold);
+  background: #071710;
+  color: var(--ivory);
+  font: 700 11px var(--pixel);
+}
+.leaderboard-list li { align-items: center; }
+.leaderboard-mode { color: #9eb6a3; font: 700 8px var(--pixel); letter-spacing: .5px; }
+@media (max-width: 760px) {
+  .arcade-mode-picker { width: min(100%, 420px); }
+  .arcade-mode-option { width: 100%; margin-right: 0; }
+}
+@media (max-width: 420px) {
+  .leaderboard-mode-filter { width: min(100%, 280px); }
+  .leaderboard-mode { font-size: 7px; }
+}
