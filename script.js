@@ -2,17 +2,16 @@
   "use strict";
 
   /* ==========================================================================
-     NOËL — Christmas Rush | Phase A05: Silent Village Retro Renderer
+     NOËL — Christmas Rush | Phase A06: Mobile-First Responsive Engine
      Author: Arnav Patel (Lead Gameplay Engineer)
-     Scope:  A01–A04 gameplay engine + complete original 16-bit procedural
-             Canvas 2D renderer for Silent Village: cached offscreen night
-             sky/moon/stars/mountains/cottages/glowing windows, scrolling
-             decorated pines & festive bollards, candy-bordered 3-lane trail,
-             detailed Santa's Sleigh sprite, distinct hazard vs. peppermint
-             artwork, bounded burst particles, combo popups, subtle hit shake,
-             and prefers-reduced-motion support.
+     Scope:  A01–A05 + bounded devicePixelRatio backing store (max 2x,
+             only resized when DPR changes — never every frame), logical
+             pointer coordinate conversion, safe resize/orientation handling
+             without restarting or duplicating RAF loops, live reduced-motion
+             listener, and tab-suspension recovery.
      Excluded:
-             Optional extra worlds/vehicles (A08) and leaderboard persistence.
+             CSS @media queries and layout belong to Sulaksh (index.html/style.css).
+             Leaderboard persistence belongs to Karthik.
      ========================================================================== */
 
   // --------------------------------------------------------------------------
@@ -37,6 +36,7 @@
     // Logical 4:3 coordinate system (matches index.html <canvas width="800" height="600">)
     CANVAS_WIDTH: 800,
     CANVAS_HEIGHT: 600,
+    MAX_DPR: 2, // Bound high-DPI backing store for mobile GPU safety
     HORIZON_Y: 252, // 0.42 * 600
     TRACK_TOP_HALF_W: 100,
     TRACK_BOTTOM_HALF_W: 310,
@@ -202,8 +202,14 @@
       snowflakes: [],
     },
 
-    // Accessibility preference (updated on init & media query changes)
+    // Accessibility & responsive display state (updated only on change)
     reducedMotion: false,
+    display: {
+      dpr: 1,
+      backingWidth: CONFIG.CANVAS_WIDTH,
+      backingHeight: CONFIG.CANVAS_HEIGHT,
+      resizeCount: 0,
+    },
 
     // Spawner fairness state (ensures reachable safe path across waves)
     spawner: {
@@ -309,22 +315,78 @@
     return missing;
   }
 
-  function initCanvas() {
+  function getEffectiveDpr() {
+    const raw = Number(window.devicePixelRatio);
+    if (!Number.isFinite(raw) || raw <= 0) return 1;
+    return Math.min(Math.max(raw, 1), CONFIG.MAX_DPR);
+  }
+
+  function syncCanvasResolution() {
     const canvas = dom["game-canvas"];
     if (!canvas || typeof canvas.getContext !== "function") {
       ctx = null;
       return false;
     }
 
-    // Enforce logical intrinsic resolution so coordinates stay consistent
-    canvas.width = CONFIG.CANVAS_WIDTH;
-    canvas.height = CONFIG.CANVAS_HEIGHT;
+    const dpr = getEffectiveDpr();
+    const targetW = Math.round(CONFIG.CANVAS_WIDTH * dpr);
+    const targetH = Math.round(CONFIG.CANVAS_HEIGHT * dpr);
 
-    ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.imageSmoothingEnabled = false;
+    // Never reallocate canvas backing store unless DPR or logical size changed
+    const needsResize =
+      !ctx ||
+      canvas.width !== targetW ||
+      canvas.height !== targetH ||
+      state.display.dpr !== dpr;
+
+    if (needsResize) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      state.display.dpr = dpr;
+      state.display.backingWidth = targetW;
+      state.display.backingHeight = targetH;
+      state.display.resizeCount += 1;
+
+      ctx = canvas.getContext("2d");
+      if (ctx) {
+        if (typeof ctx.setTransform === "function") {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        ctx.imageSmoothingEnabled = false;
+      }
     }
+
     return Boolean(ctx);
+  }
+
+  function initCanvas() {
+    return syncCanvasResolution();
+  }
+
+  function clientToLogicalPoint(clientX, clientY) {
+    const canvas = dom["game-canvas"];
+    if (!canvas || typeof canvas.getBoundingClientRect !== "function") {
+      return { x: clientX, y: clientY, rectWidth: CONFIG.CANVAS_WIDTH, rectHeight: CONFIG.CANVAS_HEIGHT };
+    }
+    const rect = canvas.getBoundingClientRect();
+    const rectW = rect && rect.width > 0 ? rect.width : CONFIG.CANVAS_WIDTH;
+    const rectH = rect && rect.height > 0 ? rect.height : CONFIG.CANVAS_HEIGHT;
+    const rectL = rect && Number.isFinite(rect.left) ? rect.left : 0;
+    const rectT = rect && Number.isFinite(rect.top) ? rect.top : 0;
+    return {
+      x: ((clientX - rectL) / rectW) * CONFIG.CANVAS_WIDTH,
+      y: ((clientY - rectT) / rectH) * CONFIG.CANVAS_HEIGHT,
+      rectWidth: rectW,
+      rectHeight: rectH,
+    };
+  }
+
+  function computeEffectiveSwipeThreshold(rectWidth) {
+    if (!Number.isFinite(rectWidth) || rectWidth <= 0) {
+      return CONFIG.SWIPE_THRESHOLD_PX;
+    }
+    // Scale gracefully on narrow 320px phones (never below 18px, never above 28px)
+    return Math.max(18, Math.min(CONFIG.SWIPE_THRESHOLD_PX, rectWidth * 0.08));
   }
 
   function formatScore(value) {
@@ -1653,11 +1715,13 @@
     if (state.status !== GAME_STATES.PLAYING) return;
     if (event.pointerId !== state.input.activePointerId || state.input.swipeTriggered) return;
 
+    const startPt = clientToLogicalPoint(state.input.swipeStartX, state.input.swipeStartY);
     const dx = event.clientX - state.input.swipeStartX;
     const dy = event.clientY - state.input.swipeStartY;
+    const threshold = computeEffectiveSwipeThreshold(startPt.rectWidth);
 
     // Require deliberate horizontal swipe (ignore mostly vertical gestures)
-    if (Math.abs(dx) >= CONFIG.SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.2) {
       state.input.swipeTriggered = true;
       if (dx < 0) {
         moveLeft();
@@ -1692,8 +1756,45 @@
   }
 
   function handleVisibilityChange() {
-    if (document.hidden && state.status === GAME_STATES.PLAYING) {
-      pauseGame();
+    if (document.hidden) {
+      if (state.status === GAME_STATES.PLAYING) {
+        pauseGame();
+      }
+    } else {
+      // Tab-suspension recovery: clear stale timestamps so resume never spikes dt
+      state.timing.lastTimestamp = 0;
+      state.timing.accumulator = 0;
+    }
+  }
+
+  function handleViewportChange() {
+    // Safe resize / orientation change: never restart gameplay or duplicate RAF loop
+    const changed = syncCanvasResolution();
+    clearActiveSwipe();
+    if (changed || state.status !== GAME_STATES.PLAYING) {
+      render();
+    }
+  }
+
+  function bindReducedMotionListener() {
+    if (typeof window.matchMedia !== "function") return;
+    try {
+      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const onChange = (event) => {
+        state.reducedMotion = Boolean(event && event.matches);
+        if (state.reducedMotion) {
+          state.entities.bursts = [];
+          state.player.shakeTimer = 0;
+        }
+        render();
+      };
+      if (typeof mq.addEventListener === "function") {
+        mq.addEventListener("change", onChange);
+      } else if (typeof mq.addListener === "function") {
+        mq.addListener(onChange);
+      }
+    } catch (_) {
+      // Gracefully ignore restricted media-query environments
     }
   }
 
@@ -1746,6 +1847,12 @@
     document.addEventListener("keyup", handleKeyUp);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("orientationchange", handleViewportChange);
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+      window.visualViewport.addEventListener("resize", handleViewportChange);
+    }
+    bindReducedMotionListener();
   }
 
   // --------------------------------------------------------------------------
@@ -1792,6 +1899,10 @@
       burstCount: state.entities.bursts.length,
       reducedMotion: state.reducedMotion,
       hasBackdropCache: Boolean(backdropCache),
+      dpr: state.display.dpr,
+      backingWidth: state.display.backingWidth,
+      backingHeight: state.display.backingHeight,
+      resizeCount: state.display.resizeCount,
       obstacles: state.entities.obstacles.map((o) => ({
         id: o.id,
         type: o.type,
@@ -1822,6 +1933,8 @@
     isObstacleColliding,
     isCollectiblePicked,
     applyCandyPickup,
+    clientToLogicalPoint,
+    computeEffectiveSwipeThreshold,
     getSnapshot,
     startGame,
     pauseGame,
