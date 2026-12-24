@@ -1177,8 +1177,14 @@
       item.prevZ = item.z;
       item.z += state.spawner.speed * getWorldSpeedScale() * stepDt;
 
-      const magnetRange = item.kind !== "powerup" &&
-        state.run.activePowerups.magnet > 0 ? 1.25 : CONFIG.CANDY_HIT_LANE;
+      const magnetActive = item.kind !== "powerup" && state.run.activePowerups.magnet > 0;
+      if (magnetActive && item.z >= CONFIG.PLAYER_Z - 0.38) {
+        const laneDelta = playerLane - item.lane;
+        if (Math.abs(laneDelta) <= 1.25) {
+          item.lane += Math.sign(laneDelta) * Math.min(Math.abs(laneDelta), stepDt * 2.4);
+        }
+      }
+      const magnetRange = magnetActive ? 0.5 : CONFIG.CANDY_HIT_LANE;
       if (!item.collected && item.status === "active" &&
           isCollectiblePicked(item, playerLane, magnetRange)) {
         if (item.kind === "powerup") applyPowerupPickup(item);
