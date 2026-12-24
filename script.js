@@ -2577,8 +2577,10 @@
       name,
       score,
       savedAt: Number.isSafeInteger(value.savedAt) && value.savedAt >= 0 ? value.savedAt : 0,
-      // Legacy records without a mode are safely migrated to the default Classic Rush board.
-      gameMode: value.gameMode === "time-attack" ? "time-attack" : "classic-rush",
+      // Migrate both current names and the earlier PR #15 / #17 mode identifiers.
+      gameMode: value.gameMode === "time-attack" || value.mode === "time_attack"
+        ? "time-attack"
+        : "classic-rush",
     };
   }
 
