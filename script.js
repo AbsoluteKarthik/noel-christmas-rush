@@ -143,6 +143,53 @@
   });
   const DEFAULT_GAME_MODE_ID = "classic-rush";
 
+  // Challenge ruleset 01 is intentionally versioned. Changes to seeded course
+  // generation or survival rules must use a new challenge ruleset version.
+  const CHALLENGE_RULESET_VERSION = 1;
+  const CHALLENGE_SEED_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  function hashChallengeSeed(seedCode) {
+    if (typeof seedCode !== "string" || seedCode.length !== 8) return null;
+    for (let i = 0; i < seedCode.length; i += 1) {
+      if (!CHALLENGE_SEED_ALPHABET.includes(seedCode[i])) return null;
+    }
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < seedCode.length; i += 1) {
+      hash ^= seedCode.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return hash >>> 0;
+  }
+
+  // Mulberry32: small, deterministic and identical across supported browsers.
+  // This stream is reserved for gameplay generation; cosmetic randomness never
+  // reads from it, so snow/particles cannot shift the challenge obstacle course.
+  function createSeededRandom(seed) {
+    let value = seed >>> 0;
+    return function seededRandom() {
+      value = (value + 0x6D2B79F5) >>> 0;
+      let mixed = value;
+      mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);
+      mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function normalizeChallengeConfig(detail) {
+    if (!detail || detail.rulesetVersion !== CHALLENGE_RULESET_VERSION) return null;
+    const worldId = resolveWorldId(detail.worldId);
+    if (worldId !== detail.worldId) return null;
+    const seedCode = typeof detail.seedCode === "string" ? detail.seedCode.toUpperCase() : "";
+    const seed = hashChallengeSeed(seedCode);
+    if (seed === null) return null;
+    return Object.freeze({
+      rulesetVersion: CHALLENGE_RULESET_VERSION,
+      worldId,
+      seedCode,
+      seed,
+    });
+  }
+
   // Configuration-driven worlds (shared render pipeline, identical physics & scoring)
   const DEFAULT_WORLD_ID = "silent-village";
   const WORLDS = Object.freeze({
@@ -302,6 +349,10 @@
   const state = {
     initialized: false,
     status: GAME_STATES.HOME,
+    challenge: {
+      config: null,
+      random: null,
+    },
     screen: "home-screen",
     worldId: DEFAULT_WORLD_ID, // Locked for the duration of an active run
     vehicleId: DEFAULT_VEHICLE_ID, // Cosmetic ride locked for the active run
@@ -381,6 +432,7 @@
       lives: CONFIG.MAX_LIVES,
       distance: 0,
       candies: 0,
+      challenge: null,
     },
   };
 
@@ -636,9 +688,11 @@
       : Math.max(0, Math.ceil(mode.durationSeconds - state.timing.elapsedSeconds));
     if (dom["time-value"]) dom["time-value"].textContent = String(timeValue).padStart(2, "0");
     if (dom["time-label"]) dom["time-label"].textContent = mode.durationSeconds === null ? "TIME" : "TIME LEFT";
-    if (dom["mode-label"]) dom["mode-label"].textContent = mode.durationSeconds === null
-      ? "CLASSIC RUSH · ENDLESS"
-      : "TIME ATTACK · 60 SECONDS";
+    if (dom["mode-label"]) dom["mode-label"].textContent = state.run.mode === "challenge-duel"
+      ? "CHALLENGE DUEL · CLASSIC RUSH"
+      : mode.durationSeconds === null
+        ? "CLASSIC RUSH · ENDLESS"
+        : "TIME ATTACK · 60 SECONDS";
     if (dom["final-score-value"]) dom["final-score-value"].textContent = formatScore(state.run.score);
   }
 
@@ -952,11 +1006,14 @@
       return false;
     }
 
+    const gameplayRandom = state.run.mode === "challenge-duel" && state.challenge.random
+      ? state.challenge.random
+      : Math.random;
     const wave = buildFairWave(
       state.timing.elapsedSeconds,
       state.spawner.speed,
       state.spawner.lastSafeLanes,
-      Math.random
+      gameplayRandom
     );
 
     const availableSlots = CONFIG.MAX_OBSTACLES - state.entities.obstacles.length;
@@ -964,7 +1021,9 @@
 
     for (let i = 0; i < toSpawn.length; i += 1) {
       const lane = toSpawn[i];
-      const type = pickObstacleType(state.spawner.waveCount + i);
+      const type = state.run.mode === "challenge-duel" && state.challenge.random
+        ? OBSTACLE_TYPES[Math.floor(state.challenge.random() * OBSTACLE_TYPES.length)]
+        : pickObstacleType(state.spawner.waveCount + i);
       state.entities.obstacles.push(createObstacle(lane, type));
     }
 
@@ -2087,6 +2146,10 @@
     state.timing.elapsedSeconds = 0;
     state.timing.stepCount = 0;
     state.timing.accumulator = 0;
+    // Every attempt begins at the exact same challenge RNG state.
+    state.challenge.random = state.run.challenge
+      ? createSeededRandom(state.run.challenge.seed)
+      : null;
 
     state.input.leftHeld = false;
     state.input.rightHeld = false;
@@ -2095,20 +2158,26 @@
 
   function startGame() {
     stopLoop();
-    // Snapshot validated world & cosmetic vehicle radio selections strictly when a new run starts
-    state.worldId = readSelectedWorldId();
+    const isLocalDuel = Boolean(document.documentElement &&
+      document.documentElement.dataset &&
+      document.documentElement.dataset.noelRunMode === "local-duel");
+    const challengeConfig = !isLocalDuel ? state.challenge.config : null;
+    if (isLocalDuel) state.challenge.config = null;
+    // A challenge code locks the world; vehicle selection remains cosmetic.
+    state.worldId = challengeConfig ? challengeConfig.worldId : readSelectedWorldId();
     state.vehicleId = readSelectedVehicleId();
     updateWorldHeading();
     buildStaticBackdropCache(false);
-    state.run.mode = document.documentElement &&
-      document.documentElement.dataset &&
-      document.documentElement.dataset.noelRunMode === "local-duel"
+    state.run.mode = isLocalDuel
       ? "local-duel"
-      : "arcade";
-    // Local Duel intentionally retains its original endless three-life rules.
-    state.run.gameMode = state.run.mode === "local-duel"
-      ? DEFAULT_GAME_MODE_ID
-      : readSelectedGameModeId();
+      : challengeConfig
+        ? "challenge-duel"
+        : "arcade";
+    state.run.challenge = challengeConfig;
+    // Local Duel and Challenge Duel both use the canonical Classic Rush rules.
+    state.run.gameMode = state.run.mode === "arcade"
+      ? readSelectedGameModeId()
+      : DEFAULT_GAME_MODE_ID;
     resetRunState();
     transitionTo(GAME_STATES.PLAYING);
 
@@ -2120,6 +2189,7 @@
         gameMode: state.run.gameMode,
         worldId: state.worldId,
         vehicleId: state.vehicleId,
+        challenge: state.run.challenge,
       }),
     }));
 
@@ -2185,6 +2255,7 @@
           runId: state.run.activeRunId,
           mode: state.run.mode,
           gameMode: state.run.gameMode,
+          challenge: state.run.challenge,
         }),
       }));
     }
@@ -2216,7 +2287,7 @@
 
     // Only Classic Rush updates the legacy arcade personal-best display.
     if (
-      state.run.mode !== "local-duel" &&
+      state.run.mode === "arcade" &&
       state.run.gameMode === "classic-rush" &&
       state.run.score > state.run.bestScore
     ) {
@@ -2239,6 +2310,8 @@
       vehicleId: state.vehicleId,
       mode: state.run.mode,
       gameMode: state.run.gameMode,
+      survivalTicks: state.timing.stepCount,
+      challenge: state.run.challenge,
     });
     document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
 
@@ -2466,6 +2539,18 @@
         });
       }
     }
+
+    // Internal offline bridge used by the later Challenge Duel lobby. Configure
+    // only between runs; malformed or unsupported rulesets are rejected.
+    document.addEventListener("noel:challengeconfigure", (event) => {
+      if (state.status === GAME_STATES.PLAYING || state.status === GAME_STATES.PAUSED) return;
+      state.challenge.config = normalizeChallengeConfig(event && event.detail);
+    });
+    document.addEventListener("noel:challengeclear", () => {
+      if (state.status === GAME_STATES.PLAYING || state.status === GAME_STATES.PAUSED) return;
+      state.challenge.config = null;
+      state.challenge.random = null;
+    });
 
     document.addEventListener("noel:bestscore", handleBestScoreSync);
     document.addEventListener("noel:timeattackbest", handleTimeAttackBestSync);
@@ -2729,7 +2814,8 @@
   function handleGameOver(event) {
     const payload = event && event.detail;
     if (!validRunPayload(payload)) return;
-    if (payload.mode === "local-duel") return;
+    // Challenge Duel results are handled by its own local result store.
+    if (payload.mode !== "arcade") return;
 
     // Copy only the frozen engine payload fields; never alter event.detail.
     pendingRun = Object.freeze({
@@ -2996,7 +3082,7 @@
 
   function validRun(event) {
     const detail = event && event.detail;
-    if (!detail || typeof detail !== "object") return null;
+    if (!detail || typeof detail !== "object" || detail.mode === "challenge-duel") return null;
     if (
       typeof detail.runId !== "string" ||
       detail.runId.length === 0 ||
