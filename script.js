@@ -474,7 +474,8 @@ function endGame() {
 
   updateHud();
 
-  // Dispatch exactly ONE noel:gameover event per completed run
+  // Dispatch exactly ONE bubbling noel:gameover event per completed run
+  // (bubbles: true delivers to both document and window listeners)
   if (!state.gameOverDispatched && state.activeRunId) {
     state.gameOverDispatched = true;
     const detail = {
@@ -484,7 +485,7 @@ function endGame() {
       candies: Math.floor(state.candies),
       bestCombo: state.bestCombo,
     };
-    window.dispatchEvent(new CustomEvent("noel:gameover", { detail }));
+    document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
   }
 
   showScreen("game-over-screen");
