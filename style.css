@@ -791,3 +791,71 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
   .leaderboard-mode-filter { width: min(100%, 280px); }
   .leaderboard-mode { font-size: 7px; }
 }
+
+
+/* A14 — locally generated NOËL score postcard. */
+.postcard-panel {
+  width: min(100%, 760px);
+  margin: 22px auto 18px;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--gold);
+  background: #071710e8;
+  box-shadow: 5px 5px #07120e;
+}
+.postcard-panel h3 {
+  margin: 8px 0;
+  color: var(--gold-bright);
+  font: 700 clamp(12px, 2vw, 16px)/1.5 var(--pixel);
+  letter-spacing: 1px;
+}
+.postcard-intro {
+  color: #c2d0c2;
+  font: 10px/1.7 var(--body);
+}
+.postcard-preview {
+  width: 100%;
+  margin: 16px auto;
+}
+#postcard-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #b99b62;
+  background: #102b25;
+  image-rendering: auto;
+}
+.postcard-preview figcaption {
+  margin-top: 7px;
+  color: #9eb6a3;
+  font: 9px/1.5 var(--pixel);
+}
+.postcard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin: 14px auto 8px;
+}
+.postcard-actions .action-button { margin-top: 0; }
+.postcard-fallback-label {
+  display: block;
+  margin: 12px 0 6px;
+  color: var(--gold);
+  font: 700 9px var(--pixel);
+}
+.postcard-fallback {
+  width: 100%;
+  min-height: 100px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: #06120d;
+  color: var(--ivory);
+  font: 11px/1.6 var(--body);
+  resize: vertical;
+}
+@media (max-width: 520px) {
+  .postcard-panel { padding: 12px; }
+  .postcard-actions { flex-direction: column; }
+  .postcard-actions button { width: min(100%, 280px); }
+}
