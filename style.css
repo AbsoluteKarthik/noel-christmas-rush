@@ -1382,3 +1382,110 @@ body.is-arcade #ambient-snow-canvas {
 @media (prefers-reduced-motion: reduce) {
   .crest-snowflake { animation: none !important; }
 }
+
+/* Alive World & Vehicle preview cards (100% pure CSS GPU-composited motion). */
+@keyframes card-window-flicker {
+  0%, 100% { filter: brightness(1); opacity: 1; }
+  48% { filter: brightness(1.18); opacity: 0.96; }
+  62% { filter: brightness(0.86); opacity: 0.88; }
+}
+@keyframes card-cloud-drift {
+  0%, 100% { transform: translateX(-8px); }
+  50% { transform: translateX(18px); }
+}
+@keyframes card-aurora-wave {
+  0%, 100% { transform: rotate(-12deg) translateY(0) scaleX(1); opacity: 0.82; }
+  50% { transform: rotate(-9deg) translateY(5px) scaleX(1.06); opacity: 1; }
+}
+@keyframes card-star-twinkle {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.16); }
+}
+@keyframes card-pine-sway {
+  0%, 100% { transform: rotate(-1.5deg); transform-origin: bottom center; }
+  50% { transform: rotate(2deg); transform-origin: bottom center; }
+}
+@keyframes card-moon-breathe {
+  0%, 100% { box-shadow: 0 0 14px rgba(255, 230, 164, 0.45); }
+  50% { box-shadow: 0 0 26px rgba(255, 230, 164, 0.78); }
+}
+@keyframes card-road-scroll {
+  from { background-position-x: 0; }
+  to { background-position-x: -44px; }
+}
+@keyframes ride-sleigh {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-6px) rotate(3deg); }
+}
+@keyframes ride-reindeer {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  35% { transform: translateY(-7px) rotate(-4deg); }
+  70% { transform: translateY(-1px) rotate(2deg); }
+}
+@keyframes ride-express {
+  0%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-2px); }
+  50% { transform: translateY(0); }
+  75% { transform: translateY(-1.5px); }
+}
+.art-moon { animation: card-moon-breathe 4.2s ease-in-out infinite; }
+.art-house::after { animation: card-window-flicker 3.2s ease-in-out infinite; }
+.art-tree { animation: card-pine-sway 4.8s ease-in-out infinite; }
+.art-cloud { animation: card-cloud-drift 9s ease-in-out infinite; }
+.art-star { animation: card-star-twinkle 2.8s ease-in-out infinite; }
+.art-aurora { animation: card-aurora-wave 6.5s ease-in-out infinite; }
+.vehicle-art::before {
+  animation: card-road-scroll 1.6s linear infinite;
+}
+.vehicle-card:hover .vehicle-art::before,
+.vehicle-choice:checked + .vehicle-card-face .vehicle-art::before {
+  animation-duration: 0.75s;
+}
+.vehicle-art > i { animation: card-star-twinkle 2.4s ease-in-out infinite; }
+.vehicle-card:nth-of-type(1) .vehicle-art > span { animation: ride-sleigh 2.8s ease-in-out infinite; }
+.vehicle-card:nth-of-type(2) .vehicle-art > span { animation: ride-reindeer 0.95s ease-in-out infinite; }
+.vehicle-card:nth-of-type(3) .vehicle-art > span { animation: ride-express 0.55s steps(2, end) infinite; }
+
+/* Lush glowing frozen snowflake footer horizon (inspired by bokeh meadow). */
+.frost-footer-horizon {
+  position: relative;
+  z-index: 1;
+  width: calc(100% + 44px);
+  margin: 4px -22px -22px;
+  height: clamp(130px, 16vw, 210px);
+  overflow: hidden;
+  pointer-events: none;
+}
+.frost-meadow {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@keyframes fm-sway-a {
+  0%, 100% { transform-box: fill-box; transform-origin: center; }
+}
+@keyframes fm-breathe {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+.fm-bloom { animation: fm-breathe 5.5s ease-in-out infinite; }
+.fm-b2 { animation-delay: 1.1s; animation-duration: 6.2s; }
+.fm-b3 { animation-delay: 2.3s; animation-duration: 5.1s; }
+.fm-b4 { animation-delay: 0.7s; animation-duration: 6.8s; }
+.fm-b5 { animation-delay: 1.8s; animation-duration: 5.8s; }
+@media (max-width: 760px) {
+  .frost-footer-horizon {
+    width: calc(100% + 20px);
+    margin: 6px -10px -10px;
+    height: 120px;
+  }
+}
+body.is-arcade .frost-footer-horizon {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .art-moon, .art-house::after, .art-tree, .art-cloud, .art-star, .art-aurora,
+  .vehicle-art::before, .vehicle-art > i, .vehicle-art > span, .fm-bloom {
+    animation: none !important;
+  }
+}
