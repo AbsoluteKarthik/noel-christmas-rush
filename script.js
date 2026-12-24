@@ -233,6 +233,8 @@
 
   const SCREEN_IDS = Object.freeze([
     "home-screen",
+    "local-duel-lobby",
+    "duel-results-screen",
     "game-screen",
     "instructions-screen",
     "leaderboard-screen",
@@ -246,6 +248,14 @@
     "game-canvas",
     "pause-overlay",
     "play-button",
+    "local-duel-button",
+    "duel-start-button",
+    "duel-lobby-back-button",
+    "duel-next-button",
+    "duel-rematch-button",
+    "duel-home-button",
+    "duel-run-result",
+    "arcade-score-entry",
     "pause-button",
     "resume-button",
     "restart-button",
@@ -339,6 +349,7 @@
     // Run metadata (runtime only; persistence owned by Karthik)
     run: {
       counter: 0,
+      mode: "arcade",
       activeRunId: null,
       gameOverDispatched: false,
       score: 0,
@@ -2020,8 +2031,23 @@
     state.vehicleId = readSelectedVehicleId();
     updateWorldHeading();
     buildStaticBackdropCache(false);
+    state.run.mode = document.documentElement &&
+      document.documentElement.dataset &&
+      document.documentElement.dataset.noelRunMode === "local-duel"
+      ? "local-duel"
+      : "arcade";
     resetRunState();
     transitionTo(GAME_STATES.PLAYING);
+
+    // A run-start token lets the duel controller bind a result to the exact run it launched.
+    document.dispatchEvent(new CustomEvent("noel:runstart", {
+      detail: Object.freeze({
+        runId: state.run.activeRunId,
+        mode: state.run.mode,
+        worldId: state.worldId,
+        vehicleId: state.vehicleId,
+      }),
+    }));
 
     if (dom["pause-overlay"]) {
       dom["pause-overlay"].hidden = true;
@@ -2079,6 +2105,14 @@
   }
 
   function abandonActiveRun() {
+    if (state.run.activeRunId && !state.run.gameOverDispatched) {
+      document.dispatchEvent(new CustomEvent("noel:runabandon", {
+        detail: Object.freeze({
+          runId: state.run.activeRunId,
+          mode: state.run.mode,
+        }),
+      }));
+    }
     stopLoop();
     clearActiveSwipe();
     state.input.leftHeld = false;
@@ -2105,7 +2139,8 @@
     state.input.rightHeld = false;
     transitionTo(GAME_STATES.GAME_OVER);
 
-    if (state.run.score > state.run.bestScore) {
+    // Local duel results are compared only inside the duel, never as arcade personal bests.
+    if (state.run.mode !== "local-duel" && state.run.score > state.run.bestScore) {
       state.run.bestScore = state.run.score;
     }
 
@@ -2123,6 +2158,7 @@
       // Additive metadata for achievements; existing five event fields remain unchanged.
       worldId: state.worldId,
       vehicleId: state.vehicleId,
+      mode: state.run.mode,
     });
     document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
 
@@ -2157,12 +2193,17 @@
     const key = event.key;
 
     if (state.screen === "home-screen" && key === "Enter") {
+      // Let focused menu buttons receive their native keyboard activation.
+      if (event.target && String(event.target.tagName).toUpperCase() === "BUTTON") return;
       event.preventDefault();
       startGame();
       return;
     }
 
     if (state.screen === "game-over-screen" && key === "Enter") {
+      // Let duel handoff / menu buttons activate normally; a duel must not auto-restart.
+      if (state.run.mode === "local-duel" ||
+        (event.target && String(event.target.tagName).toUpperCase() === "BUTTON")) return;
       event.preventDefault();
       restartGame();
       return;
@@ -2573,6 +2614,7 @@
   function handleGameOver(event) {
     const payload = event && event.detail;
     if (!validRunPayload(payload)) return;
+    if (payload.mode === "local-duel") return;
 
     // Copy only the frozen engine payload fields; never alter event.detail.
     pendingRun = Object.freeze({
@@ -2843,6 +2885,7 @@
       distance: detail.distance,
       candies: detail.candies,
       bestCombo: Math.min(MAX_COMBO, detail.bestCombo),
+      mode: detail.mode === "local-duel" ? "local-duel" : "arcade",
       worldId: WORLD_IDS.includes(detail.worldId) ? detail.worldId : null,
       vehicleId: VEHICLE_IDS.includes(detail.vehicleId) ? detail.vehicleId : null,
     };
@@ -2984,10 +3027,13 @@
       progress.vehicles.push(run.vehicleId);
     }
 
-    if (progress.personalBestSeen > 0 && run.score > progress.personalBestSeen) {
-      progress.personalBestEarned = true;
+    // Duel scores are intentionally excluded from the arcade personal-best milestone.
+    if (run.mode !== "local-duel") {
+      if (progress.personalBestSeen > 0 && run.score > progress.personalBestSeen) {
+        progress.personalBestEarned = true;
+      }
+      progress.personalBestSeen = Math.max(progress.personalBestSeen, run.score);
     }
-    progress.personalBestSeen = Math.max(progress.personalBestSeen, run.score);
 
     const current = unlockedIds();
     const justEarned = current.filter((id) => !previous.includes(id));
@@ -3019,6 +3065,326 @@
       loadProgress();
       render();
     });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+})();
+
+
+
+/*
+ * A12 — NOËL Local Duel controller.
+ * Runs two separate ordinary engine sessions on one device; it does not seed or
+ * synchronize obstacle courses. The engine remains the only simulation/RAF owner.
+ */
+(() => {
+  "use strict";
+
+  const WORLD_NAMES = Object.freeze({
+    "silent-village": "SILENT VILLAGE",
+    "midnight-sky": "MIDNIGHT SKY",
+    "aurora-peaks": "AURORA PEAKS",
+  });
+  const VEHICLE_NAMES = Object.freeze({
+    "santas-sleigh": "SANTA'S SLEIGH",
+    "reindeer": "REINDEER",
+    "noel-express": "NOËL EXPRESS",
+  });
+
+  const state = {
+    active: false,
+    stage: "idle",
+    player: 0,
+    runId: null,
+    worldId: null,
+    vehicleId: null,
+    scores: { player1: null, player2: null },
+    startedRunIds: [],
+    completedRunIds: [],
+  };
+
+  const byId = (id) => document.getElementById(id);
+  const engine = () => window.NOEL_ENGINE;
+  const safeScore = (value) =>
+    Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+  function selectedValue(name, fallback) {
+    const selected = document.querySelector('input[name="' + name + '"]:checked');
+    return selected && typeof selected.value === "string" ? selected.value : fallback;
+  }
+
+  function applySelection(name, value) {
+    const choices = document.querySelectorAll('input[name="' + name + '"]');
+    choices.forEach((choice) => {
+      choice.checked = choice.value === value;
+    });
+  }
+
+  function setText(id, value) {
+    const node = byId(id);
+    if (node) node.textContent = String(value);
+  }
+
+  function showScreen(id) {
+    const api = engine();
+    if (api && typeof api.showScreen === "function") api.showScreen(id);
+  }
+
+  function clearResultPresentation() {
+    const screen = byId("game-over-screen");
+    if (screen) screen.classList.remove("is-duel-result");
+    const result = byId("duel-run-result");
+    if (result) result.hidden = true;
+    const scoreEntry = byId("arcade-score-entry");
+    if (scoreEntry) scoreEntry.hidden = false;
+    const restart = byId("restart-button");
+    if (restart) restart.hidden = false;
+    setText("game-over-eyebrow", "RUN COMPLETE");
+    setText("game-over-title", "GAME OVER");
+    setText("game-over-copy", "Your Christmas run is in the books.");
+    setText("final-score-label", "FINAL SCORE");
+  }
+
+  function clearComparisonPresentation() {
+    setText("duel-player-one-score", "—");
+    setText("duel-player-two-score", "—");
+    setText("duel-winner-message", "The duel is complete.");
+  }
+
+  function resetDuelState() {
+    state.active = false;
+    state.stage = "idle";
+    state.player = 0;
+    state.runId = null;
+    state.worldId = null;
+    state.vehicleId = null;
+    state.scores = { player1: null, player2: null };
+    state.startedRunIds = [];
+    state.completedRunIds = [];
+    clearComparisonPresentation();
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.noelRunMode = "arcade";
+    }
+    clearResultPresentation();
+  }
+
+  function renderLobby() {
+    setText("duel-world-setting", WORLD_NAMES[state.worldId] || "SILENT VILLAGE");
+    setText("duel-vehicle-setting", VEHICLE_NAMES[state.vehicleId] || "SANTA'S SLEIGH");
+    setText("duel-lobby-status",
+      "Both players will use " + (WORLD_NAMES[state.worldId] || "SILENT VILLAGE") +
+      " and " + (VEHICLE_NAMES[state.vehicleId] || "SANTA'S SLEIGH") +
+      ". Courses are generated independently.");
+  }
+
+  function openLobby() {
+    resetDuelState();
+    state.active = true;
+    state.stage = "lobby";
+    state.worldId = selectedValue("selected-world", "silent-village");
+    state.vehicleId = selectedValue("selected-vehicle", "santas-sleigh");
+    renderLobby();
+    showScreen("local-duel-lobby");
+  }
+
+  function startPlayer(player) {
+    if (!state.active || ![1, 2].includes(player)) return;
+    if (player === 1 && state.scores.player1 !== null) return;
+    if (player === 2 && (state.scores.player1 === null || state.scores.player2 !== null)) return;
+
+    state.player = player;
+    state.stage = player === 1 ? "player-one-playing" : "player-two-playing";
+    state.runId = null;
+
+    // Keep the initial lobby selection fixed for both engine resets.
+    applySelection("selected-world", state.worldId);
+    applySelection("selected-vehicle", state.vehicleId);
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.noelRunMode = "local-duel";
+    }
+
+    const api = engine();
+    if (!api || typeof api.startGame !== "function") {
+      resetDuelState();
+      showScreen("home-screen");
+      return;
+    }
+    api.startGame();
+  }
+
+  function handleRunStart(event) {
+    if (!state.active || !["player-one-playing", "player-two-playing"].includes(state.stage)) return;
+    const detail = event && event.detail;
+    if (
+      !detail ||
+      detail.mode !== "local-duel" ||
+      typeof detail.runId !== "string" ||
+      detail.runId.length === 0 ||
+      detail.runId.length > 128 ||
+      detail.worldId !== state.worldId ||
+      detail.vehicleId !== state.vehicleId ||
+      state.startedRunIds.includes(detail.runId)
+    ) return;
+
+    state.runId = detail.runId;
+    state.startedRunIds.push(detail.runId);
+    state.startedRunIds = state.startedRunIds.slice(-8);
+  }
+
+  function renderPlayerResult(player, score) {
+    const screen = byId("game-over-screen");
+    const result = byId("duel-run-result");
+    const scoreEntry = byId("arcade-score-entry");
+    const restart = byId("restart-button");
+    if (screen) screen.classList.add("is-duel-result");
+    if (result) result.hidden = false;
+    if (scoreEntry) scoreEntry.hidden = true;
+    if (restart) restart.hidden = true;
+
+    setText("game-over-eyebrow", "LOCAL DUEL · INDEPENDENT RUN");
+    setText("game-over-title", player === 1 ? "PLAYER 1 RESULT" : "PLAYER 2 RESULT");
+    setText("game-over-copy",
+      player === 1
+        ? "Player 1's score is locked. Pass the device to Player 2."
+        : "Both independent runs are complete. Compare the final scores.");
+    setText("final-score-label", "PLAYER " + player + " SCORE");
+    setText("duel-run-instructions",
+      player === 1
+        ? "PLAYER 1 FINISHED · PLAYER 2, TAKE YOUR TURN WHEN READY."
+        : "PLAYER 2 FINISHED · VIEW THE FINAL DUEL SCOREBOARD.");
+    const next = byId("duel-next-button");
+    if (next) {
+      next.hidden = false;
+      next.textContent = player === 1 ? "PLAYER 2 READY" : "VIEW FINAL COMPARISON";
+    }
+    setText("final-score-value", String(score).padStart(6, "0"));
+  }
+
+  function handleGameOver(event) {
+    const detail = event && event.detail;
+    if (
+      !state.active ||
+      !["player-one-playing", "player-two-playing"].includes(state.stage) ||
+      !detail ||
+      detail.mode !== "local-duel" ||
+      typeof detail.runId !== "string" ||
+      detail.runId !== state.runId ||
+      state.completedRunIds.includes(detail.runId)
+    ) return;
+
+    const score = safeScore(detail.score);
+    if (score === null) return;
+
+    const player = state.player;
+    if (player === 1 && state.stage === "player-one-playing" && state.scores.player1 === null) {
+      state.scores.player1 = score;
+      state.stage = "player-one-result";
+    } else if (player === 2 && state.stage === "player-two-playing" &&
+      state.scores.player1 !== null && state.scores.player2 === null) {
+      state.scores.player2 = score;
+      state.stage = "player-two-result";
+    } else {
+      return;
+    }
+
+    state.completedRunIds.push(detail.runId);
+    state.runId = null;
+    renderPlayerResult(player, score);
+  }
+
+  function showComparison() {
+    if (!state.active || state.stage !== "player-two-result" ||
+      state.scores.player1 === null || state.scores.player2 === null) return;
+
+    const one = state.scores.player1;
+    const two = state.scores.player2;
+    setText("duel-player-one-score", String(one).padStart(6, "0"));
+    setText("duel-player-two-score", String(two).padStart(6, "0"));
+
+    if (one > two) {
+      setText("duel-winner-message", "PLAYER 1 WINS!");
+    } else if (two > one) {
+      setText("duel-winner-message", "PLAYER 2 WINS!");
+    } else {
+      setText("duel-winner-message", "IT'S A TIE!");
+    }
+    state.stage = "complete";
+    showScreen("duel-results-screen");
+  }
+
+  function prepareRematch() {
+    if (!state.active || state.stage !== "complete") return;
+    state.scores = { player1: null, player2: null };
+    state.startedRunIds = [];
+    state.completedRunIds = [];
+    state.player = 0;
+    state.runId = null;
+    state.stage = "lobby";
+    clearComparisonPresentation();
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.noelRunMode = "arcade";
+    }
+    clearResultPresentation();
+    renderLobby();
+    setText("duel-lobby-status", "Rematch ready. Player 1 takes the first turn.");
+    showScreen("local-duel-lobby");
+  }
+
+  function leaveDuel() {
+    resetDuelState();
+  }
+
+  function handleRunAbandon(event) {
+    const detail = event && event.detail;
+    if (
+      !state.active ||
+      !detail ||
+      detail.mode !== "local-duel" ||
+      !state.runId ||
+      detail.runId !== state.runId
+    ) return;
+
+    // An abandoned turn cancels the whole duel; it never becomes a score result.
+    leaveDuel();
+    setText("duel-lobby-status", "Duel cancelled. An abandoned run was not counted.");
+  }
+
+  function init() {
+    const openButton = byId("local-duel-button");
+    const startButton = byId("duel-start-button");
+    const lobbyBack = byId("duel-lobby-back-button");
+    const nextButton = byId("duel-next-button");
+    const rematchButton = byId("duel-rematch-button");
+    const duelHome = byId("duel-home-button");
+    const arcadeHome = byId("home-button");
+
+    if (openButton) openButton.addEventListener("click", openLobby);
+    if (startButton) startButton.addEventListener("click", () => startPlayer(1));
+    if (lobbyBack) lobbyBack.addEventListener("click", () => {
+      leaveDuel();
+      showScreen("home-screen");
+    });
+    if (nextButton) nextButton.addEventListener("click", () => {
+      if (state.stage === "player-one-result") startPlayer(2);
+      else if (state.stage === "player-two-result") showComparison();
+    });
+    if (rematchButton) rematchButton.addEventListener("click", prepareRematch);
+    if (duelHome) duelHome.addEventListener("click", () => {
+      leaveDuel();
+      showScreen("home-screen");
+    });
+    if (arcadeHome) arcadeHome.addEventListener("click", leaveDuel);
+
+    const brand = document.querySelector(".brand-mark");
+    if (brand) brand.addEventListener("click", leaveDuel);
+
+    document.addEventListener("noel:runstart", handleRunStart);
+    document.addEventListener("noel:gameover", handleGameOver);
+    document.addEventListener("noel:runabandon", handleRunAbandon);
   }
 
   if (document.readyState === "loading") {
