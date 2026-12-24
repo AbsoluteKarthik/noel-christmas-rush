@@ -3949,6 +3949,13 @@
     const copyButton = byId("postcard-copy-button");
     if (saveButton) saveButton.addEventListener("click", savePostcard);
     if (copyButton) copyButton.addEventListener("click", copyPostcard);
+    document.addEventListener("noel:challengeclear", () => {
+      const panel = byId("challenge-results-panel");
+      const resultsButton = byId("challenge-results-button");
+      if (panel) panel.hidden = true;
+      if (resultsButton) resultsButton.hidden = true;
+      currentEntry = null;
+    });
     document.addEventListener("noel:runstart", onRunStart);
     document.addEventListener("noel:gameover", onGameOver);
   }
@@ -4141,6 +4148,539 @@
     document.addEventListener("noel:runabandon", (event) => {
       if (event && event.detail && event.detail.mode === "challenge-duel") clearChallenge();
     });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+})();
+
+
+/*
+ * C06 — Offline Challenge Duel result codes, local attempt history and comparison.
+ * Imported result codes are player-shared data, never proof of a genuine run.
+ */
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "noel.challenge-results.v1";
+  const RESULT_RULESET_VERSION = 1;
+  const STORAGE_SCHEMA_VERSION = 1;
+  const MAX_ENTRIES = 30;
+  const MAX_HISTORY = 5;
+  const MAX_METRIC = 0xFFFFFFFF;
+  const WORLD_CODES = Object.freeze({
+    "silent-village": "SV",
+    "midnight-sky": "MS",
+    "aurora-peaks": "AP",
+  });
+  const CODE_WORLDS = Object.freeze({
+    SV: "silent-village",
+    MS: "midnight-sky",
+    AP: "aurora-peaks",
+  });
+
+  let activeRun = null;
+  let activeChallengeKey = null;
+  let currentEntry = null;
+
+  const byId = (id) => document.getElementById(id);
+
+  function safeMetric(value) {
+    return Number.isSafeInteger(value) && value >= 0 && value <= MAX_METRIC
+      ? value
+      : null;
+  }
+
+  function safeSeed(value) {
+    return typeof value === "string" && /^[A-HJ-NP-Z2-9]{8}$/.test(value)
+      ? value
+      : null;
+  }
+
+  function challengeKey(version, worldId, seedCode) {
+    const worldCode = WORLD_CODES[worldId];
+    return worldCode ? String(version).padStart(2, "0") + ":" + worldCode + ":" + seedCode : "";
+  }
+
+  function normalizeResult(result) {
+    if (!result || typeof result !== "object") return null;
+    const ticks = safeMetric(result.ticks);
+    const distance = safeMetric(result.distance);
+    const score = safeMetric(result.score);
+    if (ticks === null || distance === null || score === null) return null;
+    return { ticks, distance, score };
+  }
+
+  function compareResults(a, b) {
+    if (a.ticks !== b.ticks) return a.ticks > b.ticks ? 1 : -1;
+    if (a.distance !== b.distance) return a.distance > b.distance ? 1 : -1;
+    if (a.score !== b.score) return a.score > b.score ? 1 : -1;
+    return 0;
+  }
+
+  function checksum(value) {
+    let hash = 0x811C9DC5;
+    for (let i = 0; i < value.length; i += 1) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(16).toUpperCase().slice(-4).padStart(4, "0");
+  }
+
+  function toHex(value) {
+    const safe = safeMetric(value);
+    return safe === null ? "" : safe.toString(16).toUpperCase().padStart(8, "0");
+  }
+
+  function formatResultCode(worldId, seedCode, result) {
+    const worldCode = WORLD_CODES[worldId];
+    const seed = safeSeed(seedCode);
+    const normalized = normalizeResult(result);
+    if (!worldCode || !seed || !normalized) return "";
+    const payload = [
+      "NR",
+      "01",
+      worldCode,
+      seed,
+      toHex(normalized.ticks),
+      toHex(normalized.distance),
+      toHex(normalized.score),
+    ].join("-");
+    return payload + "-" + checksum(payload);
+  }
+
+  function parseResultCode(raw) {
+    const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+    const match = code.match(/^NR-(\d{2})-(SV|MS|AP)-([A-HJ-NP-Z2-9]{8})-([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{4})$/);
+    if (!match) return { ok: false, message: "INVALID RESULT CODE FORMAT." };
+    if (Number(match[1]) !== RESULT_RULESET_VERSION) {
+      return { ok: false, message: "UNSUPPORTED RESULT RULESET. THIS GAME SUPPORTS NR-01." };
+    }
+    const payload = code.slice(0, code.lastIndexOf("-"));
+    if (checksum(payload) !== match[7]) {
+      return { ok: false, message: "RESULT CODE CHECKSUM FAILED. CHECK FOR TYPOS." };
+    }
+    const result = normalizeResult({
+      ticks: parseInt(match[4], 16),
+      distance: parseInt(match[5], 16),
+      score: parseInt(match[6], 16),
+    });
+    if (!result) return { ok: false, message: "RESULT METRICS ARE INVALID." };
+    return {
+      ok: true,
+      code,
+      rulesetVersion: Number(match[1]),
+      worldId: CODE_WORLDS[match[2]],
+      worldCode: match[2],
+      seedCode: match[3],
+      result,
+    };
+  }
+
+  function sanitizeEntry(entry) {
+    if (!entry || typeof entry !== "object") return null;
+    const version = entry.rulesetVersion;
+    const worldId = entry.worldId;
+    const seedCode = safeSeed(entry.seedCode);
+    if (version !== RESULT_RULESET_VERSION || !WORLD_CODES[worldId] || !seedCode) return null;
+    const best = normalizeResult(entry.best);
+    if (!best) return null;
+    const attempts = Array.isArray(entry.attempts)
+      ? entry.attempts.map(normalizeResult).filter(Boolean).slice(-MAX_HISTORY)
+      : [];
+    const opponentBest = entry.opponentBest === null
+      ? null
+      : normalizeResult(entry.opponentBest);
+    return {
+      key: challengeKey(version, worldId, seedCode),
+      rulesetVersion: version,
+      worldId,
+      seedCode,
+      best,
+      attempts,
+      attemptCount: Number.isSafeInteger(entry.attemptCount) && entry.attemptCount > 0
+        ? Math.min(entry.attemptCount, 999999)
+        : attempts.length,
+      opponentBest,
+      updatedAt: Number.isSafeInteger(entry.updatedAt) && entry.updatedAt > 0
+        ? entry.updatedAt
+        : 0,
+    };
+  }
+
+  function readStore() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { version: STORAGE_SCHEMA_VERSION, entries: [] };
+      const data = JSON.parse(raw);
+      if (!data || data.version !== STORAGE_SCHEMA_VERSION || !Array.isArray(data.entries)) {
+        return { version: STORAGE_SCHEMA_VERSION, entries: [] };
+      }
+      const entries = data.entries.map(sanitizeEntry).filter(Boolean);
+      return { version: STORAGE_SCHEMA_VERSION, entries: entries.slice(0, MAX_ENTRIES) };
+    } catch (_) {
+      return { version: STORAGE_SCHEMA_VERSION, entries: [] };
+    }
+  }
+
+  function writeStore(store) {
+    try {
+      const entries = store.entries
+        .map(sanitizeEntry)
+        .filter(Boolean)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, MAX_ENTRIES);
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        version: STORAGE_SCHEMA_VERSION,
+        entries,
+      }));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function findEntry(store, key) {
+    return store.entries.find((entry) => entry.key === key) || null;
+  }
+
+  function parseChallengeCode(raw) {
+    const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+    const match = code.match(/^NL-(\d{2})-(SV|MS|AP)-([A-HJ-NP-Z2-9]{8})$/);
+    if (!match || Number(match[1]) !== RESULT_RULESET_VERSION) return null;
+    return {
+      rulesetVersion: Number(match[1]),
+      worldId: CODE_WORLDS[match[2]],
+      seedCode: match[3],
+    };
+  }
+
+  function loadSavedResults() {
+    const input = byId("challenge-entry-code");
+    const challenge = parseChallengeCode(input ? input.value : "");
+    const status = byId("challenge-status");
+    const panel = byId("challenge-results-panel");
+    if (!challenge) {
+      currentEntry = null;
+      if (panel) panel.hidden = true;
+      if (status) status.textContent = "ENTER A VALID NL-01 CHALLENGE CODE BEFORE LOADING RESULTS.";
+      return;
+    }
+    const key = challengeKey(challenge.rulesetVersion, challenge.worldId, challenge.seedCode);
+    const entry = findEntry(readStore(), key);
+    if (!entry) {
+      currentEntry = null;
+      if (panel) panel.hidden = true;
+      if (status) status.textContent = "NO SAVED RESULT FOUND FOR THIS CHALLENGE ON THIS DEVICE.";
+      return;
+    }
+    renderEntry(entry, true);
+    if (status) status.textContent = "SAVED RESULT LOADED. YOU CAN COPY IT OR COMPARE THE OTHER PLAYER'S CODE.";
+  }
+
+  function viewChallengeResults() {
+    const engine = window.NOEL_ENGINE;
+    if (engine && typeof engine.showScreen === "function") {
+      engine.showScreen("challenge-lobby-screen");
+    }
+  }
+
+  function saveAttempt(challenge, result) {
+    const store = readStore();
+    const key = challengeKey(challenge.rulesetVersion, challenge.worldId, challenge.seedCode);
+    let entry = findEntry(store, key);
+    const attempt = normalizeResult(result);
+    if (!key || !attempt) return { entry: null, saved: false, isBest: false };
+    const isFirstAttempt = !entry;
+
+    if (!entry) {
+      entry = {
+        key,
+        rulesetVersion: challenge.rulesetVersion,
+        worldId: challenge.worldId,
+        seedCode: challenge.seedCode,
+        best: attempt,
+        attempts: [],
+        attemptCount: 0,
+        opponentBest: null,
+        updatedAt: Date.now(),
+      };
+      store.entries.unshift(entry);
+    }
+
+    const isBest = isFirstAttempt || compareResults(attempt, entry.best) > 0;
+    if (isBest) entry.best = attempt;
+    entry.attempts.push(attempt);
+    entry.attempts = entry.attempts.slice(-MAX_HISTORY);
+    entry.attemptCount = Math.min(999999, entry.attemptCount + 1);
+    entry.updatedAt = Date.now();
+    return { entry, saved: writeStore(store), isBest };
+  }
+
+  function saveOpponentResult(entry, parsed) {
+    const store = readStore();
+    let target = findEntry(store, entry.key);
+    if (!target) {
+      target = {
+        key: entry.key,
+        rulesetVersion: entry.rulesetVersion,
+        worldId: entry.worldId,
+        seedCode: entry.seedCode,
+        best: entry.best,
+        attempts: entry.attempts.slice(-MAX_HISTORY),
+        attemptCount: entry.attemptCount,
+        opponentBest: parsed.result,
+        updatedAt: Date.now(),
+      };
+      store.entries.unshift(target);
+    } else {
+      target.opponentBest = parsed.result;
+      target.updatedAt = Date.now();
+    }
+    return writeStore(store);
+  }
+
+  function formatTime(ticks) {
+    return (ticks / 60).toFixed(2) + "s";
+  }
+
+  function renderEntry(entry, storageSaved) {
+    currentEntry = entry;
+    const panel = byId("challenge-results-panel");
+    if (panel) panel.hidden = false;
+    const code = byId("challenge-result-code");
+    if (code) code.value = formatResultCode(entry.worldId, entry.seedCode, entry.best);
+    const time = byId("challenge-best-time");
+    if (time) time.textContent = formatTime(entry.best.ticks);
+    const distance = byId("challenge-best-distance");
+    if (distance) distance.textContent = String(entry.best.distance) + "m";
+    const score = byId("challenge-best-score");
+    if (score) score.textContent = String(entry.best.score);
+    const count = byId("challenge-attempt-count");
+    if (count) count.textContent = String(entry.attemptCount);
+    const summary = byId("challenge-result-summary");
+    if (summary) summary.textContent = storageSaved
+      ? "Your best attempt for this exact ruleset, world and seed is saved on this device."
+      : "This attempt is shown, but local storage is unavailable; it may not persist after closing the game.";
+    const status = byId("challenge-result-status");
+    if (status) status.textContent = storageSaved
+      ? "Share the result code below with your opponent."
+      : "Copy this result code now if you want to keep it.";
+
+    const list = byId("challenge-attempt-history");
+    if (list) {
+      list.textContent = "";
+      const history = entry.attempts.slice().reverse();
+      history.forEach((attempt, index) => {
+        const item = document.createElement("li");
+        const marker = compareResults(attempt, entry.best) === 0 ? " · BEST" : "";
+        item.textContent = "Attempt " + (entry.attemptCount - index) + " — " +
+          formatTime(attempt.ticks) + " · " + attempt.distance + "m · " +
+          attempt.score + " points" + marker;
+        list.appendChild(item);
+      });
+      if (history.length === 0) {
+        const item = document.createElement("li");
+        item.textContent = "No saved attempt history yet.";
+        list.appendChild(item);
+      }
+    }
+
+    if (entry.opponentBest) {
+      const comparison = compareResults(entry.best, entry.opponentBest);
+      const winner = comparison > 0
+        ? "YOU WIN — YOUR BEST RESULT IS HIGHER."
+        : comparison < 0
+          ? "OPPONENT WINS — THEIR SHARED RESULT IS HIGHER."
+          : "IT'S A TIE — BOTH RESULTS MATCH.";
+      showComparison(
+        "LAST SAVED COMPARISON\n" + winner + "\n" +
+        "YOU: " + formatTime(entry.best.ticks) + " · " +
+        entry.best.distance + "m · " + entry.best.score + " points\n" +
+        "OPPONENT: " + formatTime(entry.opponentBest.ticks) + " · " +
+        entry.opponentBest.distance + "m · " + entry.opponentBest.score + " points\n" +
+        "Shared result codes are not independently verified."
+      );
+    } else {
+      showComparison("Enter the other player's result code to compare.");
+    }
+  }
+
+  function showComparison(message) {
+    const node = byId("challenge-comparison");
+    if (node) node.textContent = message;
+  }
+
+  function compareWithOpponent() {
+    if (!currentEntry) {
+      showComparison("Complete a challenge run before comparing results.");
+      return;
+    }
+    const input = byId("challenge-opponent-code");
+    const parsed = parseResultCode(input ? input.value : "");
+    if (!parsed.ok) {
+      showComparison(parsed.message);
+      return;
+    }
+    if (parsed.rulesetVersion !== currentEntry.rulesetVersion ||
+        parsed.worldId !== currentEntry.worldId ||
+        parsed.seedCode !== currentEntry.seedCode) {
+      showComparison("THIS RESULT BELONGS TO A DIFFERENT CHALLENGE. BOTH CODES MUST MATCH THE SAME RULESET, WORLD AND SEED.");
+      return;
+    }
+    const saved = saveOpponentResult(currentEntry, parsed);
+    currentEntry.opponentBest = parsed.result;
+    const comparison = compareResults(currentEntry.best, parsed.result);
+    let winner = comparison > 0
+      ? "YOU WIN — YOUR BEST RESULT IS HIGHER."
+      : comparison < 0
+        ? "OPPONENT WINS — THEIR SHARED RESULT IS HIGHER."
+        : "IT'S A TIE — BOTH RESULTS MATCH.";
+    showComparison(
+      winner + "\n" +
+      "YOU: " + formatTime(currentEntry.best.ticks) + " · " +
+      currentEntry.best.distance + "m · " + currentEntry.best.score + " points\n" +
+      "OPPONENT: " + formatTime(parsed.result.ticks) + " · " +
+      parsed.result.distance + "m · " + parsed.result.score + " points\n" +
+      (saved ? "Opponent result saved locally." : "Could not save opponent result on this device.") +
+      "\nShared result codes are not independently verified."
+    );
+    if (input) input.setCustomValidity("");
+  }
+
+  async function copyBestCode() {
+    const field = byId("challenge-result-code");
+    const code = field ? field.value : "";
+    if (!currentEntry || !parseResultCode(code).ok) return;
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(code);
+      const status = byId("challenge-result-status");
+      if (status) status.textContent = "BEST RESULT CODE COPIED. SEND IT TO YOUR OPPONENT.";
+    } catch (_) {
+      if (field) {
+        field.focus();
+        field.select();
+      }
+      const status = byId("challenge-result-status");
+      if (status) status.textContent = "AUTO-COPY UNAVAILABLE. THE RESULT CODE IS SELECTED — COPY IT MANUALLY.";
+    }
+  }
+
+  function onRunStart(event) {
+    const detail = event && event.detail;
+    const panel = byId("challenge-results-panel");
+    if (panel) panel.hidden = true;
+    const resultsButton = byId("challenge-results-button");
+    if (resultsButton) resultsButton.hidden = true;
+    const scoreEntry = byId("arcade-score-entry");
+    if (scoreEntry) scoreEntry.hidden = Boolean(detail && detail.mode === "challenge-duel");
+    currentEntry = null;
+    activeRun = null;
+    activeChallengeKey = null;
+
+    if (!detail || detail.mode !== "challenge-duel" ||
+        typeof detail.runId !== "string" || !detail.runId ||
+        !detail.challenge || detail.challenge.rulesetVersion !== RESULT_RULESET_VERSION ||
+        !WORLD_CODES[detail.challenge.worldId] ||
+        !safeSeed(detail.challenge.seedCode) ||
+        detail.worldId !== detail.challenge.worldId) return;
+
+    const challenge = {
+      rulesetVersion: detail.challenge.rulesetVersion,
+      worldId: detail.challenge.worldId,
+      seedCode: detail.challenge.seedCode,
+    };
+    activeChallengeKey = challengeKey(challenge.rulesetVersion, challenge.worldId, challenge.seedCode);
+    activeRun = {
+      runId: detail.runId,
+      challenge,
+    };
+  }
+
+  function onGameOver(event) {
+    const detail = event && event.detail;
+    if (!activeRun || !detail || detail.mode !== "challenge-duel" ||
+        detail.runId !== activeRun.runId || !detail.challenge ||
+        detail.worldId !== activeRun.challenge.worldId ||
+        challengeKey(detail.challenge.rulesetVersion, detail.challenge.worldId, detail.challenge.seedCode) !== activeChallengeKey) return;
+
+    const result = normalizeResult({
+      ticks: detail.survivalTicks,
+      distance: detail.distance,
+      score: detail.score,
+    });
+    if (!result) {
+      const panel = byId("challenge-results-panel");
+      if (panel) panel.hidden = false;
+      const resultsButton = byId("challenge-results-button");
+      if (resultsButton) resultsButton.hidden = false;
+      const summary = byId("challenge-result-summary");
+      if (summary) summary.textContent = "This result exceeded the supported result-code range and could not be recorded.";
+      activeRun = null;
+      return;
+    }
+
+    const saved = saveAttempt(activeRun.challenge, result);
+    const entry = saved.entry || {
+      key: activeChallengeKey,
+      rulesetVersion: activeRun.challenge.rulesetVersion,
+      worldId: activeRun.challenge.worldId,
+      seedCode: activeRun.challenge.seedCode,
+      best: result,
+      attempts: [result],
+      attemptCount: 1,
+      opponentBest: null,
+      updatedAt: Date.now(),
+    };
+    renderEntry(entry, saved.saved);
+    const resultsButton = byId("challenge-results-button");
+    if (resultsButton) resultsButton.hidden = false;
+    if (saved.isBest) {
+      const summary = byId("challenge-result-summary");
+      if (summary) summary.textContent = saved.saved
+        ? "NEW PERSONAL BEST! Your best attempt is saved on this device."
+        : "NEW PERSONAL BEST! Local storage is unavailable, so keep the result code.";
+    }
+    activeRun = null;
+  }
+
+  function onRunAbandon(event) {
+    const detail = event && event.detail;
+    if (activeRun && detail && detail.mode === "challenge-duel" &&
+        detail.runId === activeRun.runId) {
+      activeRun = null;
+    }
+  }
+
+  function init() {
+    const copyButton = byId("challenge-result-copy-button");
+    const compareButton = byId("challenge-compare-button");
+    const loadButton = byId("challenge-load-results-button");
+    const viewButton = byId("challenge-results-button");
+    const opponentInput = byId("challenge-opponent-code");
+    if (copyButton) copyButton.addEventListener("click", copyBestCode);
+    if (compareButton) compareButton.addEventListener("click", compareWithOpponent);
+    if (loadButton) loadButton.addEventListener("click", loadSavedResults);
+    if (viewButton) viewButton.addEventListener("click", viewChallengeResults);
+    if (opponentInput) opponentInput.addEventListener("input", () => {
+      opponentInput.setCustomValidity("");
+    });
+    document.addEventListener("noel:challengeclear", () => {
+      const panel = byId("challenge-results-panel");
+      const resultsButton = byId("challenge-results-button");
+      if (panel) panel.hidden = true;
+      if (resultsButton) resultsButton.hidden = true;
+      currentEntry = null;
+    });
+    document.addEventListener("noel:runstart", onRunStart);
+    document.addEventListener("noel:gameover", onGameOver);
+    document.addEventListener("noel:runabandon", onRunAbandon);
   }
 
   if (document.readyState === "loading") {
