@@ -5463,11 +5463,33 @@
     return { sync };
   }
 
+  function initFrostFooterReveal() {
+    const horizon = document.querySelector(".frost-footer-horizon");
+    if (!horizon) return;
+    const motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    if ((motionQuery && motionQuery.matches) || typeof IntersectionObserver !== "function") {
+      horizon.classList.add("is-visible");
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          horizon.classList.add("is-visible");
+        } else if (entry.boundingClientRect.top > window.innerHeight) {
+          // Reset cleanly when scrolled back above so it blooms again on return.
+          horizon.classList.remove("is-visible");
+        }
+      });
+    }, { threshold: 0.08 });
+    io.observe(horizon);
+  }
+
   function init() {
     const diorama = createHomeDioramaController();
     if (diorama) diorama.sync();
     const ambientSnow = createAmbientSnowController();
     if (ambientSnow) ambientSnow.sync();
+    initFrostFooterReveal();
     const settings = document.querySelector(".run-settings");
     const summary = byId("selection-summary");
     const names = {
