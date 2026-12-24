@@ -4310,12 +4310,12 @@
       if (!raw) return { version: STORAGE_SCHEMA_VERSION, entries: [] };
       const data = JSON.parse(raw);
       if (!data || data.version !== STORAGE_SCHEMA_VERSION || !Array.isArray(data.entries)) {
-        return { version: RESULT_RULESET_VERSION, entries: [] };
+        return { version: STORAGE_SCHEMA_VERSION, entries: [] };
       }
       const entries = data.entries.map(sanitizeEntry).filter(Boolean);
-      return { version: RESULT_RULESET_VERSION, entries: entries.slice(0, MAX_ENTRIES) };
+      return { version: STORAGE_SCHEMA_VERSION, entries: entries.slice(0, MAX_ENTRIES) };
     } catch (_) {
-      return { version: RESULT_RULESET_VERSION, entries: [] };
+      return { version: STORAGE_SCHEMA_VERSION, entries: [] };
     }
   }
 
@@ -4327,7 +4327,7 @@
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .slice(0, MAX_ENTRIES);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: RESULT_RULESET_VERSION,
+        version: STORAGE_SCHEMA_VERSION,
         entries,
       }));
       return true;
