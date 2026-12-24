@@ -2,18 +2,15 @@
   "use strict";
 
   /* ==========================================================================
-     NOËL — Christmas Rush | Phase A07: Complete Game Lifecycle & Handoff
+     NOËL — Christmas Rush | Phase A08: Configuration-Driven World System
      Author: Arnav Patel (Lead Gameplay Engineer)
-     Scope:  Complete P0 gameplay engine ready for Karthik's K-02 leaderboard
-             handoff: strict 8-function public contract on window.NOEL_ENGINE,
-             unique collision-proof run IDs, immutable bubbling document
-             noel:gameover snapshot emitted strictly once per completed run,
-             abandoned-run protection, and zero localStorage persistence.
-     Handoff note for Karthik:
-             Listen to document.addEventListener("noel:gameover", (e) => ...).
-             e.detail = Object.freeze({ runId, score, distance, candies, bestCombo }).
-             Use #player-name / #save-score-button / #leaderboard-list /
-             #leaderboard-empty for persistence under noel.leaderboard.v1.
+     Scope:  Single shared render pipeline supporting the 3 UI-defined worlds:
+             silent-village (default fallback), midnight-sky, and aurora-peaks.
+             Reads input[name="selected-world"]:checked when a new run starts;
+             unknown/missing values fall back safely to silent-village.
+             Changing menu radio buttons during an active run never alters
+             the running world. Scoring, collisions, and difficulty remain
+             100% identical across worlds for fair leaderboard comparisons.
      ========================================================================== */
 
   // --------------------------------------------------------------------------
@@ -132,6 +129,77 @@
     }),
   });
 
+  // Configuration-driven worlds (shared render pipeline, identical physics & scoring)
+  const DEFAULT_WORLD_ID = "silent-village";
+  const WORLDS = Object.freeze({
+    "silent-village": Object.freeze({
+      id: "silent-village",
+      eyebrow: "WORLD 01",
+      name: "SILENT VILLAGE",
+      skyTop: "#061420",
+      skyMid: "#0D1C2B",
+      skyBottom: "#17423B",
+      mountainBack: "#1F4350",
+      mountainFront: "#1A443C",
+      ground: "#DCE8DC",
+      groundShade: "#C1D3C7",
+      track: "#F2F4EC",
+      trackCenter: "#F9FAF4",
+      trackEdge: "#8E754B",
+      laneDash: "#AFC2B4",
+      moon: "#F5E8B9",
+      moonHalo: "rgba(245, 232, 185, 0.14)",
+      snowColor: "#F5EDD9",
+      markerPrimary: "#A52235",
+      markerSecondary: "#F5EDD9",
+      theme: "village",
+    }),
+    "midnight-sky": Object.freeze({
+      id: "midnight-sky",
+      eyebrow: "WORLD 02",
+      name: "MIDNIGHT SKY",
+      skyTop: "#040A1E",
+      skyMid: "#0D1B44",
+      skyBottom: "#1E3A6E",
+      mountainBack: "#182D57",
+      mountainFront: "#263F6E",
+      ground: "#B7C9E6",
+      groundShade: "#94ADD6",
+      track: "#DCE6F5",
+      trackCenter: "#EEF3FC",
+      trackEdge: "#D9B675",
+      laneDash: "#8BA3CC",
+      moon: "#FFF3CE",
+      moonHalo: "rgba(217, 232, 255, 0.22)",
+      snowColor: "#EBF2FF",
+      markerPrimary: "#D9B675",
+      markerSecondary: "#EEF3FC",
+      theme: "sky",
+    }),
+    "aurora-peaks": Object.freeze({
+      id: "aurora-peaks",
+      eyebrow: "WORLD 03",
+      name: "AURORA PEAKS",
+      skyTop: "#04161D",
+      skyMid: "#0A2B36",
+      skyBottom: "#164A4B",
+      mountainBack: "#1A4B5C",
+      mountainFront: "#1F5753",
+      ground: "#CFE6EA",
+      groundShade: "#A9CFD6",
+      track: "#EAF6F7",
+      trackCenter: "#F6FCFC",
+      trackEdge: "#499BA0",
+      laneDash: "#85BFC2",
+      moon: "#E6FAEF",
+      moonHalo: "rgba(96, 224, 184, 0.20)",
+      snowColor: "#E3FAFC",
+      markerPrimary: "#2FA89B",
+      markerSecondary: "#E3FAFC",
+      theme: "aurora",
+    }),
+  });
+
   // Shared logical obstacle entity definitions
   const OBSTACLE_TYPES = Object.freeze([
     "ice-barrier",
@@ -182,6 +250,7 @@
     initialized: false,
     status: GAME_STATES.HOME,
     screen: "home-screen",
+    worldId: DEFAULT_WORLD_ID, // Locked for the duration of an active run
 
     // Player state
     player: {
@@ -262,6 +331,35 @@
   const dom = Object.create(null);
   let ctx = null;
   let backdropCache = null;
+  let cachedWorldId = null;
+
+  function resolveWorldId(candidate) {
+    if (typeof candidate === "string" && Object.prototype.hasOwnProperty.call(WORLDS, candidate)) {
+      return candidate;
+    }
+    return DEFAULT_WORLD_ID;
+  }
+
+  function getActiveWorld() {
+    return WORLDS[resolveWorldId(state.worldId)];
+  }
+
+  function readSelectedWorldId() {
+    if (typeof document.querySelector !== "function") {
+      return DEFAULT_WORLD_ID;
+    }
+    const checked = document.querySelector('input[name="selected-world"]:checked');
+    return resolveWorldId(checked && checked.value);
+  }
+
+  function updateWorldHeading() {
+    if (typeof document.querySelector !== "function") return;
+    const world = getActiveWorld();
+    const eyebrow = document.querySelector(".game-heading .eyebrow");
+    const title = document.querySelector(".game-heading h2");
+    if (eyebrow) eyebrow.textContent = world.eyebrow;
+    if (title) title.textContent = world.name;
+  }
 
   function detectReducedMotion() {
     if (typeof window.matchMedia !== "function") return false;
@@ -952,7 +1050,38 @@
     }
   }
 
-  function paintStaticBackdrop(targetCtx, padX) {
+  function drawCloudBank(targetCtx, y, color, offsetX) {
+    const blocks = [
+      [24, 108, 22], [176, 134, 24], [344, 118, 20], [520, 148, 24], [692, 112, 22],
+    ];
+    targetCtx.fillStyle = color;
+    for (let i = 0; i < blocks.length; i += 1) {
+      const [bx, bw, bh] = blocks[i];
+      const cx = bx + offsetX;
+      targetCtx.fillRect(cx, y, bw, bh);
+      targetCtx.fillRect(cx + 16, y - 12, Math.max(24, bw - 32), 14);
+    }
+  }
+
+  function drawAuroraRibbon(targetCtx, W, horizonY) {
+    const bands = [
+      { y: 58, amp: 14, color: "rgba(67, 214, 174, 0.28)", h: 28 },
+      { y: 84, amp: 18, color: "rgba(104, 226, 240, 0.22)", h: 22 },
+      { y: 112, amp: 10, color: "rgba(176, 128, 255, 0.14)", h: 16 },
+    ];
+    for (let b = 0; b < bands.length; b += 1) {
+      const band = bands[b];
+      targetCtx.fillStyle = band.color;
+      for (let x = -24; x < W + 48; x += 24) {
+        const wave = Math.round(Math.sin((x + b * 120) / 110) * band.amp);
+        const by = Math.min(horizonY - 40, band.y + wave);
+        targetCtx.fillRect(x, by, 24, band.h);
+      }
+    }
+  }
+
+  function paintStaticBackdrop(targetCtx, padX, worldConfig) {
+    const world = worldConfig || getActiveWorld();
     const offset = Math.max(0, padX || 0);
     const W = CONFIG.CANVAS_WIDTH;
     const totalW = W + offset * 2;
@@ -960,16 +1089,21 @@
     const horizonY = CONFIG.HORIZON_Y;
     const { COLORS } = CONFIG;
 
-    // 1. Stepped night sky gradient (covers full parallax-oversized width)
+    // 1. Stepped night sky gradient (world palette)
     const skyGrad = targetCtx.createLinearGradient(0, 0, 0, horizonY);
-    skyGrad.addColorStop(0, COLORS.skyTop);
-    skyGrad.addColorStop(0.55, COLORS.skyMid);
-    skyGrad.addColorStop(1, COLORS.skyBottom);
+    skyGrad.addColorStop(0, world.skyTop);
+    skyGrad.addColorStop(0.55, world.skyMid);
+    skyGrad.addColorStop(1, world.skyBottom);
     targetCtx.fillStyle = skyGrad;
     targetCtx.fillRect(0, 0, totalW, horizonY);
 
     targetCtx.save();
     if (offset > 0) targetCtx.translate(offset, 0);
+
+    // 1b. Aurora ribbon layer for Aurora Peaks
+    if (world.theme === "aurora") {
+      drawAuroraRibbon(targetCtx, W, horizonY);
+    }
 
     // 2. Deterministic crisp pixel stars
     const stars = [
@@ -980,96 +1114,101 @@
     ];
     for (let i = 0; i < stars.length; i += 1) {
       const [sx, sy, ss] = stars[i];
-      targetCtx.fillStyle = i % 3 === 0 ? COLORS.gold : COLORS.ivory;
+      targetCtx.fillStyle = i % 3 === 0 ? COLORS.gold : world.snowColor;
       targetCtx.fillRect(sx, sy, ss, ss);
     }
 
-    // 3. Full pixel moon with soft halo and subtle craters
-    const mx = W - 126;
-    const my = 76;
-    targetCtx.fillStyle = COLORS.moonHalo;
-    targetCtx.fillRect(mx - 58, my - 46, 116, 92);
-    targetCtx.fillRect(mx - 46, my - 58, 92, 116);
-    targetCtx.fillStyle = COLORS.moon;
+    // 3. Full pixel moon with world-tinted halo and subtle craters
+    const mx = world.theme === "sky" ? Math.round(W * 0.5) : W - 126;
+    const my = world.theme === "sky" ? 86 : 76;
+    targetCtx.fillStyle = world.moonHalo;
+    targetCtx.fillRect(mx - 62, my - 48, 124, 96);
+    targetCtx.fillRect(mx - 48, my - 62, 96, 124);
+    targetCtx.fillStyle = world.moon;
     targetCtx.fillRect(mx - 30, my - 30, 60, 60);
     targetCtx.fillRect(mx - 38, my - 22, 76, 44);
     targetCtx.fillRect(mx - 22, my - 38, 44, 76);
-    targetCtx.fillStyle = "#E6D49A";
+    targetCtx.fillStyle = "rgba(180, 170, 130, 0.35)";
     targetCtx.fillRect(mx - 16, my - 10, 10, 8);
     targetCtx.fillRect(mx + 8, my + 8, 12, 8);
     targetCtx.fillRect(mx + 6, my - 18, 6, 6);
 
-    // 4. Layered distant mountains with crisp snow caps
-    targetCtx.fillStyle = COLORS.mountainBack;
-    targetCtx.beginPath();
-    targetCtx.moveTo(0, horizonY);
-    targetCtx.lineTo(118, horizonY - 104);
-    targetCtx.lineTo(256, horizonY - 30);
-    targetCtx.lineTo(400, horizonY - 128);
-    targetCtx.lineTo(548, horizonY - 40);
-    targetCtx.lineTo(688, horizonY - 102);
-    targetCtx.lineTo(W, horizonY - 22);
-    targetCtx.lineTo(W, horizonY);
-    targetCtx.closePath();
-    targetCtx.fill();
+    // 4. World-specific horizon layer (shared geometry pipeline)
+    if (world.theme === "sky") {
+      // Layered drifting pixel clouds instead of village hills
+      drawCloudBank(targetCtx, horizonY - 46, "rgba(180, 206, 245, 0.36)", -16);
+      drawCloudBank(targetCtx, horizonY - 22, "rgba(220, 234, 255, 0.62)", 10);
+    } else {
+      // Layered distant mountains with crisp snow caps
+      targetCtx.fillStyle = world.mountainBack;
+      targetCtx.beginPath();
+      targetCtx.moveTo(0, horizonY);
+      targetCtx.lineTo(118, horizonY - (world.theme === "aurora" ? 132 : 104));
+      targetCtx.lineTo(256, horizonY - 30);
+      targetCtx.lineTo(400, horizonY - (world.theme === "aurora" ? 152 : 128));
+      targetCtx.lineTo(548, horizonY - 40);
+      targetCtx.lineTo(688, horizonY - (world.theme === "aurora" ? 128 : 102));
+      targetCtx.lineTo(W, horizonY - 22);
+      targetCtx.lineTo(W, horizonY);
+      targetCtx.closePath();
+      targetCtx.fill();
 
-    // Mid-ground snow-tipped ridge
-    targetCtx.fillStyle = COLORS.mountainFront;
-    targetCtx.beginPath();
-    targetCtx.moveTo(0, horizonY);
-    targetCtx.lineTo(78, horizonY - 62);
-    targetCtx.lineTo(188, horizonY - 22);
-    targetCtx.lineTo(316, horizonY - 68);
-    targetCtx.lineTo(484, horizonY - 56);
-    targetCtx.lineTo(618, horizonY - 78);
-    targetCtx.lineTo(754, horizonY - 28);
-    targetCtx.lineTo(W, horizonY - 48);
-    targetCtx.lineTo(W, horizonY);
-    targetCtx.closePath();
-    targetCtx.fill();
+      targetCtx.fillStyle = world.mountainFront;
+      targetCtx.beginPath();
+      targetCtx.moveTo(0, horizonY);
+      targetCtx.lineTo(78, horizonY - 62);
+      targetCtx.lineTo(188, horizonY - 22);
+      targetCtx.lineTo(316, horizonY - 68);
+      targetCtx.lineTo(484, horizonY - 56);
+      targetCtx.lineTo(618, horizonY - 78);
+      targetCtx.lineTo(754, horizonY - 28);
+      targetCtx.lineTo(W, horizonY - 48);
+      targetCtx.lineTo(W, horizonY);
+      targetCtx.closePath();
+      targetCtx.fill();
 
-    // Crisp pixel snow caps aligned directly on mountain peaks
-    targetCtx.fillStyle = COLORS.ivory;
-    targetCtx.beginPath();
-    targetCtx.moveTo(118, horizonY - 104);
-    targetCtx.lineTo(138, horizonY - 86);
-    targetCtx.lineTo(98, horizonY - 86);
-    targetCtx.closePath();
-    targetCtx.fill();
+      const peakL = world.theme === "aurora" ? 132 : 104;
+      const peakM = world.theme === "aurora" ? 152 : 128;
+      const peakR = world.theme === "aurora" ? 128 : 102;
+      targetCtx.fillStyle = world.snowColor;
+      targetCtx.beginPath();
+      targetCtx.moveTo(118, horizonY - peakL);
+      targetCtx.lineTo(138, horizonY - peakL + 20);
+      targetCtx.lineTo(98, horizonY - peakL + 20);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.beginPath();
+      targetCtx.moveTo(400, horizonY - peakM);
+      targetCtx.lineTo(426, horizonY - peakM + 24);
+      targetCtx.lineTo(374, horizonY - peakM + 24);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.beginPath();
+      targetCtx.moveTo(688, horizonY - peakR);
+      targetCtx.lineTo(710, horizonY - peakR + 20);
+      targetCtx.lineTo(666, horizonY - peakR + 20);
+      targetCtx.closePath();
+      targetCtx.fill();
 
-    targetCtx.beginPath();
-    targetCtx.moveTo(400, horizonY - 128);
-    targetCtx.lineTo(426, horizonY - 106);
-    targetCtx.lineTo(374, horizonY - 106);
-    targetCtx.closePath();
-    targetCtx.fill();
+      if (world.theme === "village") {
+        drawVillageCottage(targetCtx, 92, horizonY + 2, 52, 26, true);
+        drawVillageCottage(targetCtx, 170, horizonY + 2, 42, 22, false);
+        drawVillageCottage(targetCtx, 636, horizonY + 2, 54, 28, true);
+        drawVillageCottage(targetCtx, 718, horizonY + 2, 44, 22, false);
+        drawStringLights(targetCtx, 92, horizonY - 22, 170, horizonY - 18, 6);
+        drawStringLights(targetCtx, 636, horizonY - 24, 718, horizonY - 18, 6);
+      }
 
-    targetCtx.beginPath();
-    targetCtx.moveTo(688, horizonY - 102);
-    targetCtx.lineTo(710, horizonY - 84);
-    targetCtx.lineTo(666, horizonY - 84);
-    targetCtx.closePath();
-    targetCtx.fill();
-
-    // 5. Horizon Silent Village cottages & distant pine forest
-    drawVillageCottage(targetCtx, 92, horizonY + 2, 52, 26, true);
-    drawVillageCottage(targetCtx, 170, horizonY + 2, 42, 22, false);
-    drawVillageCottage(targetCtx, 636, horizonY + 2, 54, 28, true);
-    drawVillageCottage(targetCtx, 718, horizonY + 2, 44, 22, false);
-
-    const horizonTrees = [24, 52, 134, 220, 262, 538, 578, 676, 764];
-    for (let i = 0; i < horizonTrees.length; i += 1) {
-      drawPixelPine(targetCtx, horizonTrees[i], horizonY + 2, 0.36 + (i % 3) * 0.08, i % 2 === 0);
+      const horizonTrees = [24, 52, 134, 220, 262, 538, 578, 676, 764];
+      for (let i = 0; i < horizonTrees.length; i += 1) {
+        drawPixelPine(targetCtx, horizonTrees[i], horizonY + 2, 0.36 + (i % 3) * 0.08, world.theme === "village" && i % 2 === 0);
+      }
     }
 
-    // 5b. Festive string-light garlands draped between village cottages
-    drawStringLights(targetCtx, 92, horizonY - 22, 170, horizonY - 18, 6);
-    drawStringLights(targetCtx, 636, horizonY - 24, 718, horizonY - 18, 6);
-
-    // 6. Snow plain with subtle contour drift bands (extended for parallax)
-    targetCtx.fillStyle = COLORS.snowGround;
+    // 6. Ground plain / cloud deck with contour bands (extended for parallax)
+    targetCtx.fillStyle = world.ground;
     targetCtx.fillRect(-offset, horizonY, totalW, H - horizonY);
-    targetCtx.fillStyle = COLORS.snowShade;
+    targetCtx.fillStyle = world.groundShade;
     targetCtx.fillRect(-offset, horizonY + 46, totalW, 16);
     targetCtx.fillRect(-offset, horizonY + 138, totalW, 22);
     targetCtx.fillRect(-offset, horizonY + 250, totalW, 30);
@@ -1079,8 +1218,13 @@
 
   const PARALLAX_PAD_PX = 24;
 
-  function buildStaticBackdropCache() {
+  function buildStaticBackdropCache(forceRebuild) {
+    const world = getActiveWorld();
+    if (!forceRebuild && backdropCache && cachedWorldId === world.id) {
+      return true; // Already cached for this world
+    }
     backdropCache = null;
+    cachedWorldId = null;
     if (typeof document.createElement !== "function") return false;
     const offscreen = document.createElement("canvas");
     if (!offscreen || typeof offscreen.getContext !== "function") return false;
@@ -1089,12 +1233,14 @@
     const offCtx = offscreen.getContext("2d");
     if (!offCtx) return false;
     offCtx.imageSmoothingEnabled = false;
-    paintStaticBackdrop(offCtx, PARALLAX_PAD_PX);
+    paintStaticBackdrop(offCtx, PARALLAX_PAD_PX, world);
     backdropCache = offscreen;
+    cachedWorldId = world.id;
     return true;
   }
 
   function drawRoadsideProps() {
+    const world = getActiveWorld();
     const count = CONFIG.SIDE_PROP_PAIRS;
     const scrollPhase = (state.run.distance / CONFIG.METERS_PER_Z_UNIT) * 0.42;
     const props = [];
@@ -1111,22 +1257,31 @@
       const p = props[i];
       const lanePos = p.side < 0 ? -0.78 : 2.78;
       const proj = project(lanePos, p.z);
-      if (p.index % 3 === 0) {
-        // Festive candy-cane bollard with warm lantern glow
+      if (world.theme === "sky") {
+        // Floating starlight lanterns & pixel cloud puffs for Midnight Sky
+        const s = Math.max(4, Math.round(18 * proj.scale));
+        const bx = Math.round(proj.x);
+        const by = Math.round(proj.y - 24 * proj.scale);
+        ctx.fillStyle = "rgba(220, 234, 255, 0.55)";
+        ctx.fillRect(bx - s, by + 6, s * 2, Math.max(4, Math.round(s * 0.7)));
+        ctx.fillStyle = CONFIG.COLORS.gold;
+        ctx.fillRect(bx - Math.round(s * 0.25), by - Math.round(s * 0.65), Math.max(3, Math.round(s * 0.5)), Math.max(3, Math.round(s * 0.5)));
+      } else if (p.index % 3 === 0) {
+        // Festive bollard with warm lantern glow (candy-striped in village, glacial in aurora)
         const h = Math.max(8, Math.round(48 * proj.scale));
         const w = Math.max(4, Math.round(10 * proj.scale));
         const bx = Math.round(proj.x);
         const by = Math.round(proj.y);
-        ctx.fillStyle = CONFIG.COLORS.ivory;
+        ctx.fillStyle = world.markerSecondary;
         ctx.fillRect(bx - Math.round(w / 2), by - h, w, h);
-        ctx.fillStyle = CONFIG.COLORS.cranberry;
+        ctx.fillStyle = world.markerPrimary;
         ctx.fillRect(bx - Math.round(w / 2), by - Math.round(h * 0.72), w, Math.max(2, Math.round(h * 0.18)));
         ctx.fillRect(bx - Math.round(w / 2), by - Math.round(h * 0.34), w, Math.max(2, Math.round(h * 0.18)));
-        ctx.fillStyle = CONFIG.COLORS.windowGlow;
+        ctx.fillStyle = world.theme === "aurora" ? "#7CF0D6" : CONFIG.COLORS.windowGlow;
         const bulb = Math.max(4, Math.round(12 * proj.scale));
         ctx.fillRect(bx - Math.round(bulb / 2), by - h - bulb + 2, bulb, bulb);
       } else {
-        drawPixelPine(ctx, proj.x, proj.y, Math.max(0.28, proj.scale * 1.15), p.index % 2 === 1);
+        drawPixelPine(ctx, proj.x, proj.y, Math.max(0.28, proj.scale * 1.15), world.theme === "village" && p.index % 2 === 1);
       }
     }
   }
@@ -1336,46 +1491,49 @@
     }
 
     ctx.save();
+    const world = getActiveWorld();
     // Defensively lock DPR transform each frame so browser resize/sleep never shrinks canvas
     if (typeof ctx.setTransform === "function") {
       ctx.setTransform(state.display.dpr, 0, 0, state.display.dpr, 0, 0);
     }
     ctx.imageSmoothingEnabled = false;
     // Clear backing frame unconditionally before painting layers
-    ctx.fillStyle = COLORS.skyTop;
+    ctx.fillStyle = world.skyTop;
     ctx.fillRect(0, 0, W, H);
     if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
 
-    // 1. Cached static Silent Village backdrop with controlled lane parallax
+    // 1. Cached static world backdrop with controlled lane parallax
     const parallaxX = state.reducedMotion
       ? 0
       : Math.max(
           -PARALLAX_PAD_PX + 2,
           Math.min(PARALLAX_PAD_PX - 2, Math.round(-(state.player.visualLane - 1) * 14))
         );
-    if (backdropCache && typeof ctx.drawImage === "function") {
+    if (backdropCache && cachedWorldId === world.id && typeof ctx.drawImage === "function") {
       ctx.drawImage(backdropCache, -PARALLAX_PAD_PX + parallaxX, 0);
     } else {
-      paintStaticBackdrop(ctx, 0);
+      paintStaticBackdrop(ctx, 0, world);
     }
 
-    // 2. Subtle twinkle sparkles & pulsing string-light accent (respects reduced motion)
+    // 2. Subtle twinkle sparkles & pulsing lights (respects reduced motion)
     if (!state.reducedMotion && Math.floor(state.timing.elapsedSeconds * 3) % 2 === 0) {
       ctx.fillStyle = COLORS.gold;
       ctx.fillRect(190 + parallaxX, 90, 4, 4);
       ctx.fillRect(562 + parallaxX, 56, 4, 4);
-      ctx.fillStyle = COLORS.windowGlow;
-      ctx.fillRect(131 + parallaxX, horizonY - 11, 4, 4);
-      ctx.fillRect(677 + parallaxX, horizonY - 12, 4, 4);
+      if (world.theme === "village") {
+        ctx.fillStyle = COLORS.windowGlow;
+        ctx.fillRect(131 + parallaxX, horizonY - 11, 4, 4);
+        ctx.fillRect(677 + parallaxX, horizonY - 12, 4, 4);
+      }
     }
 
-    // 3. Three-lane snowy trail
+    // 3. Three-lane snowy/sky/glacial trail
     const topLeftX = W / 2 - CONFIG.TRACK_TOP_HALF_W;
     const topRightX = W / 2 + CONFIG.TRACK_TOP_HALF_W;
     const botLeftX = W / 2 - CONFIG.TRACK_BOTTOM_HALF_W;
     const botRightX = W / 2 + CONFIG.TRACK_BOTTOM_HALF_W;
 
-    ctx.fillStyle = COLORS.snowTrack;
+    ctx.fillStyle = world.track;
     ctx.beginPath();
     ctx.moveTo(topLeftX, horizonY);
     ctx.lineTo(topRightX, horizonY);
@@ -1385,7 +1543,7 @@
     ctx.fill();
 
     // Subtle brighter center lane strip for immediate lane readability
-    ctx.fillStyle = COLORS.trackCenter;
+    ctx.fillStyle = world.trackCenter;
     ctx.beginPath();
     ctx.moveTo(topLeftX + (topRightX - topLeftX) / 3, horizonY);
     ctx.lineTo(topLeftX + ((topRightX - topLeftX) * 2) / 3, horizonY);
@@ -1394,8 +1552,8 @@
     ctx.closePath();
     ctx.fill();
 
-    // Golden track rails + scrolling peppermint candy-striped lane markers
-    ctx.strokeStyle = COLORS.trackEdge;
+    // World-themed track rails + scrolling lane markers
+    ctx.strokeStyle = world.trackEdge;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(topLeftX, horizonY);
@@ -1404,7 +1562,7 @@
     ctx.lineTo(botRightX, H);
     ctx.stroke();
 
-    // Alternating cranberry & ivory peppermint markers along outer track borders
+    // Alternating themed markers along outer track borders
     const stripeCount = 10;
     const stripeScroll = (state.run.distance / CONFIG.METERS_PER_Z_UNIT) * 0.65;
     for (let i = 0; i < stripeCount; i += 1) {
@@ -1414,13 +1572,13 @@
       const pR = project(2.56, z);
       const mw = Math.max(4, Math.round(12 * pL.scale));
       const mh = Math.max(4, Math.round(16 * pL.scale));
-      ctx.fillStyle = i % 2 === 0 ? COLORS.cranberry : COLORS.ivory;
+      ctx.fillStyle = i % 2 === 0 ? world.markerPrimary : world.markerSecondary;
       ctx.fillRect(Math.round(pL.x - mw / 2), Math.round(pL.y - mh), mw, mh);
       ctx.fillRect(Math.round(pR.x - mw / 2), Math.round(pR.y - mh), mw, mh);
     }
 
     // Animated lane dividers matching distance scroll
-    ctx.strokeStyle = COLORS.laneDash;
+    ctx.strokeStyle = world.laneDash;
     ctx.lineWidth = 3;
     ctx.setLineDash([16, 14]);
     ctx.lineDashOffset = -(state.run.distance * 10) % 30;
@@ -1464,9 +1622,9 @@
       drawSantasSleigh(sleighX, sleighY);
     }
 
-    // 7. Burst sparks, pixel snowfall & floating combo popups
+    // 7. Burst sparks, world-tinted snowfall & floating combo popups
     drawBursts();
-    ctx.fillStyle = COLORS.ivory;
+    ctx.fillStyle = world.snowColor;
     const flakes = state.entities.snowflakes;
     for (let i = 0; i < flakes.length; i += 1) {
       const flake = flakes[i];
@@ -1657,6 +1815,10 @@
 
   function startGame() {
     stopLoop();
+    // Snapshot validated radio selection strictly when starting a new run
+    state.worldId = readSelectedWorldId();
+    updateWorldHeading();
+    buildStaticBackdropCache(false);
     resetRunState();
     transitionTo(GAME_STATES.PLAYING);
 
