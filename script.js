@@ -179,19 +179,6 @@
   const CHALLENGE_RULESET_VERSION = 1;
   const CHALLENGE_SEED_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-  // Power-ups are limited to regular arcade runs. Challenge ruleset 01 and
-  // both pass-and-play duel modes retain their existing rules.
-  const POWERUP_DEFS = Object.freeze({
-    shield: Object.freeze({ label: "SHIELD", duration: 7, color: "#8BD3E6", glyph: "S" }),
-    magnet: Object.freeze({ label: "MAGNET", duration: 8, color: "#D9B675", glyph: "M" }),
-    "slow-motion": Object.freeze({ label: "SLOW MOTION", duration: 6, color: "#9CC8E8", glyph: "Ⅱ" }),
-    "double-points": Object.freeze({ label: "DOUBLE POINTS", duration: 8, color: "#E6A5B0", glyph: "2×" }),
-  });
-  const POWERUP_ORDER = Object.freeze(["shield", "magnet", "slow-motion", "double-points"]);
-  const POWERUP_DROP_EVERY_WAVES = 12;
-  const POWERUP_FIRST_WAVE = 6;
-  const POWERUP_SLOW_SCALE = 0.68;
-
   function hashChallengeSeed(seedCode) {
     if (typeof seedCode !== "string" || seedCode.length !== 8) return null;
     for (let i = 0; i < seedCode.length; i += 1) {
@@ -400,7 +387,6 @@
     "record-chase",
     "record-target",
     "record-progress",
-    "powerup-status",
     "run-summary",
     "run-candies",
     "run-combo",
@@ -492,12 +478,6 @@
       bestCombo: 1,
       comboTimer: 0,
       comboResetCount: 0,
-      activePowerups: {
-        shield: 0,
-        magnet: 0,
-        "slow-motion": 0,
-        "double-points": 0,
-      },
       lives: CONFIG.MAX_LIVES,
       distance: 0,
       candies: 0,
@@ -769,17 +749,6 @@
       : mode.durationSeconds === null
         ? "CLASSIC RUSH · ENDLESS"
         : "TIME ATTACK · 60 SECONDS");
-    const powerupStatus = dom["powerup-status"];
-    if (powerupStatus) {
-      let activeText = "";
-      const active = state.run.activePowerups;
-      if (active.shield > 0) activeText += "SHIELD " + Math.ceil(active.shield) + "s · ";
-      if (active.magnet > 0) activeText += "MAGNET " + Math.ceil(active.magnet) + "s · ";
-      if (active["slow-motion"] > 0) activeText += "SLOW " + Math.ceil(active["slow-motion"]) + "s · ";
-      if (active["double-points"] > 0) activeText += "2× POINTS " + Math.ceil(active["double-points"]) + "s · ";
-      powerupStatus.hidden = activeText.length === 0 || state.run.mode !== "arcade";
-      setHudText("powerup-status", activeText.replace(/ · $/, ""));
-    }
     setHudText("final-score-value", formatScore(state.run.score));
     const chase = dom["record-chase"];
     const progress = dom["record-progress"];
@@ -955,49 +924,7 @@
     if (state.entities.collectibles.length >= CONFIG.MAX_COLLECTIBLES) {
       return false;
     }
-    const item = createCollectible(lane, zOffset);
-    item.kind = "candy";
-    state.entities.collectibles.push(item);
-    return true;
-  }
-
-  function spawnPowerup(lane, powerupType, zOffset) {
-    if (state.entities.collectibles.length >= CONFIG.MAX_COLLECTIBLES ||
-        !Object.prototype.hasOwnProperty.call(POWERUP_DEFS, powerupType)) {
-      return false;
-    }
-    const item = createCollectible(lane, zOffset);
-    item.kind = "powerup";
-    item.powerupType = powerupType;
-    state.entities.collectibles.push(item);
-    return true;
-  }
-
-  function getWorldSpeedScale() {
-    return state.run.mode === "arcade" && state.run.activePowerups["slow-motion"] > 0
-      ? POWERUP_SLOW_SCALE
-      : 1;
-  }
-
-  function updatePowerupTimers(stepDt) {
-    const active = state.run.activePowerups;
-    for (let i = 0; i < POWERUP_ORDER.length; i += 1) {
-      const type = POWERUP_ORDER[i];
-      if (active[type] > 0) active[type] = Math.max(0, active[type] - stepDt);
-    }
-  }
-
-  function applyPowerupPickup(item) {
-    if (item.collected || item.status !== "active") return false;
-    const definition = POWERUP_DEFS[item.powerupType];
-    if (!definition || state.run.mode !== "arcade") return false;
-    item.collected = true;
-    item.status = "collected";
-    // Recollecting refreshes the duration; effects never stack in strength.
-    state.run.activePowerups[item.powerupType] = definition.duration;
-    spawnScorePopup(item.lane, CONFIG.PLAYER_Z - 0.04, definition.label + "!");
-    spawnBurst(item.lane, CONFIG.PLAYER_Z - 0.02, definition.color, 12);
-    playTone(640, 0.12, "triangle");
+    state.entities.collectibles.push(createCollectible(lane, zOffset));
     return true;
   }
 
@@ -1025,15 +952,14 @@
     return true;
   }
 
-  function isCollectiblePicked(item, playerLane, laneRange) {
+  function isCollectiblePicked(item, playerLane) {
     const minZ = Math.min(item.prevZ, item.z);
     const maxZ = Math.max(item.prevZ, item.z);
     const zOverlap =
       maxZ >= CONFIG.PLAYER_Z - CONFIG.CANDY_HIT_Z &&
       minZ <= CONFIG.PLAYER_Z + CONFIG.CANDY_HIT_Z;
     if (!zOverlap) return false;
-    return Math.abs(item.lane - playerLane) <=
-      (typeof laneRange === "number" ? laneRange : CONFIG.CANDY_HIT_LANE);
+    return Math.abs(item.lane - playerLane) <= CONFIG.CANDY_HIT_LANE;
   }
 
   function prepareAudio() {
@@ -1103,8 +1029,7 @@
 
     // Award points using earned multiplier (1st=100x1, 5th=100x5, 8th+=100x8)
     const earnedCombo = state.run.combo;
-    const points = CONFIG.CANDY_POINTS * earnedCombo *
-      (state.run.activePowerups["double-points"] > 0 ? 2 : 1);
+    const points = CONFIG.CANDY_POINTS * earnedCombo;
     state.run.score += points;
     state.run.candies += 1;
     state.run.bestCombo = Math.max(state.run.bestCombo, earnedCombo);
@@ -1116,8 +1041,7 @@
     spawnScorePopup(
       item.lane,
       CONFIG.PLAYER_Z - 0.04,
-      (state.run.activePowerups["double-points"] > 0 ? "2× " : "") +
-        (earnedCombo >= 4 ? "+" + points + " ×" + earnedCombo + "!" : "+" + points)
+      earnedCombo >= 4 ? "+" + points + " ×" + earnedCombo + "!" : "+" + points
     );
     spawnBurst(item.lane, CONFIG.PLAYER_Z - 0.02, CONFIG.COLORS.gold, 8);
     playTone(500 + earnedCombo * 80, 0.09);
@@ -1175,21 +1099,11 @@
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
       item.prevZ = item.z;
-      item.z += state.spawner.speed * getWorldSpeedScale() * stepDt;
+      item.z += state.spawner.speed * stepDt;
 
-      const magnetActive = item.kind !== "powerup" && state.run.activePowerups.magnet > 0;
-      if (magnetActive && item.z >= CONFIG.PLAYER_Z - 0.38) {
-        const laneDelta = playerLane - item.lane;
-        if (Math.abs(laneDelta) <= 1.25) {
-          item.lane += Math.sign(laneDelta) * Math.min(Math.abs(laneDelta), stepDt * 2.4);
-        }
-      }
-      const magnetRange = magnetActive ? 0.5 : CONFIG.CANDY_HIT_LANE;
-      if (!item.collected && item.status === "active" &&
-          isCollectiblePicked(item, playerLane, magnetRange)) {
-        if (item.kind === "powerup") applyPowerupPickup(item);
-        else applyCandyPickup(item);
-        continue; // Remove collected items immediately
+      if (!item.collected && item.status === "active" && isCollectiblePicked(item, playerLane)) {
+        applyCandyPickup(item);
+        continue; // Remove collected candy immediately
       }
 
       if (item.status === "active" && item.z > CONFIG.PLAYER_Z + CONFIG.CANDY_HIT_Z) {
@@ -1245,19 +1159,10 @@
       state.entities.obstacles.push(createObstacle(lane, type));
     }
 
-    // Every twelfth arcade wave, replace the usual candy with a power-up.
-    // It uses the same guaranteed-safe lane and does not consume challenge RNG.
+    // Place a peppermint collectible along the guaranteed safe lane to guide the player
     if (wave.safeLanes.length > 0) {
-      const pickupLane = wave.safeLanes[state.spawner.waveCount % wave.safeLanes.length];
-      const isPowerupWave = state.run.mode === "arcade" &&
-        state.spawner.waveCount >= POWERUP_FIRST_WAVE &&
-        (state.spawner.waveCount - POWERUP_FIRST_WAVE) % POWERUP_DROP_EVERY_WAVES === 0;
-      if (isPowerupWave) {
-        const powerupIndex = Math.floor((state.spawner.waveCount - POWERUP_FIRST_WAVE) / POWERUP_DROP_EVERY_WAVES) % POWERUP_ORDER.length;
-        spawnPowerup(pickupLane, POWERUP_ORDER[powerupIndex], 0);
-      } else {
-        spawnCollectible(pickupLane, 0);
-      }
+      const candyLane = wave.safeLanes[state.spawner.waveCount % wave.safeLanes.length];
+      spawnCollectible(candyLane, 0);
     }
 
     state.spawner.lastSafeLanes = wave.safeLanes;
@@ -1286,13 +1191,6 @@
       return false;
     }
 
-    if (state.run.activePowerups.shield > 0) {
-      state.run.activePowerups.shield = 0;
-      spawnBurst(obs.lane, CONFIG.PLAYER_Z - 0.02, POWERUP_DEFS.shield.color, 16);
-      playTone(760, 0.16, "triangle");
-      return false;
-    }
-
     state.run.lives = Math.max(0, state.run.lives - 1);
     resetCombo();
     state.player.invulnTimer = CONFIG.INVULN_SECONDS;
@@ -1309,12 +1207,11 @@
   }
 
   function updateObstacles(stepDt) {
-    // Slow motion scales obstacle travel and wave cadence together.
-    const movementScale = getWorldSpeedScale();
-    state.spawner.timer -= stepDt * movementScale;
+    // Advance spawner countdown
+    state.spawner.timer -= stepDt;
     if (state.spawner.timer <= 0) {
       spawnObstacleWave();
-      state.spawner.timer = computeMinWaveInterval(state.spawner.speed) / movementScale;
+      state.spawner.timer = computeMinWaveInterval(state.spawner.speed);
     }
 
     const obstacles = state.entities.obstacles;
@@ -1324,7 +1221,7 @@
     for (let i = 0; i < obstacles.length; i += 1) {
       const obs = obstacles[i];
       obs.prevZ = obs.z;
-      obs.z += state.spawner.speed * getWorldSpeedScale() * stepDt;
+      obs.z += state.spawner.speed * stepDt;
 
       // Mark passed once clearly behind player
       if (obs.status === "active" && obs.z > CONFIG.PLAYER_Z + CONFIG.OBSTACLE_HIT_Z) {
@@ -1754,30 +1651,6 @@
       ctx.fillRect(x - Math.round(w / 2), y - Math.round(h * 0.56), w, rh);
       ctx.fillRect(x - rw, y - h - Math.max(3, Math.round(h * 0.18)), rw * 2, Math.max(3, Math.round(h * 0.18)));
     }
-  }
-
-  function drawPowerup(item) {
-    const definition = POWERUP_DEFS[item.powerupType];
-    if (!definition) return;
-    ctx.save();
-    const pos = project(item.lane, item.z);
-    const x = Math.round(pos.x);
-    const bob = state.reducedMotion ? 0 : Math.sin(state.timing.elapsedSeconds * 6 + item.id) * 5 * pos.scale;
-    const y = Math.round(pos.y - 31 * pos.scale + bob);
-    const size = Math.max(9, Math.round(22 * pos.scale));
-    const halo = Math.round(size * 1.55);
-    ctx.fillStyle = definition.color + "55";
-    ctx.fillRect(x - halo, y - halo, halo * 2, halo * 2);
-    ctx.fillStyle = "#102B25";
-    ctx.fillRect(x - size - 3, y - size - 3, (size + 3) * 2, (size + 3) * 2);
-    ctx.fillStyle = definition.color;
-    ctx.fillRect(x - size, y - size, size * 2, size * 2);
-    ctx.fillStyle = "#102B25";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "900 " + Math.max(9, Math.round(size * (item.powerupType === "double-points" ? 0.72 : 1.05))) + "px monospace";
-    ctx.fillText(definition.glyph, x, y + 1);
-    ctx.restore();
   }
 
   function drawCollectible(item) {
@@ -2221,7 +2094,7 @@
       const candy = state.entities.collectibles[i];
       if (!candy.collected) {
         const item = renderSortItems[drawItemCount] || (renderSortItems[drawItemCount] = {});
-        item.kind = candy.kind === "powerup" ? "powerup" : "candy";
+        item.kind = "candy";
         item.z = candy.z;
         item.ref = candy;
         drawItemCount += 1;
@@ -2232,7 +2105,6 @@
     for (let i = 0; i < renderSortItems.length; i += 1) {
       const item = renderSortItems[i];
       if (item.kind === "obs") drawObstacle(item.ref);
-      else if (item.kind === "powerup") drawPowerup(item.ref);
       else drawCollectible(item.ref);
     }
 
@@ -2328,11 +2200,9 @@
     state.spawner.speed = computeSpeedForElapsed(state.timing.elapsedSeconds);
 
     // Distance & survival score (active PLAYING state only)
-    updatePowerupTimers(stepDt);
-    const distDelta = state.spawner.speed * getWorldSpeedScale() * stepDt * CONFIG.METERS_PER_Z_UNIT;
+    const distDelta = state.spawner.speed * stepDt * CONFIG.METERS_PER_Z_UNIT;
     state.run.distance += distDelta;
-    const scoreMultiplier = state.run.activePowerups["double-points"] > 0 ? 2 : 1;
-    state.run.score += distDelta * CONFIG.SCORE_PER_METER * scoreMultiplier;
+    state.run.score += distDelta * CONFIG.SCORE_PER_METER;
 
     // Combo decay timer (resets once on expiry)
     if (state.run.comboTimer > 0) {
@@ -2444,10 +2314,6 @@
     state.run.bestCombo = 1;
     state.run.comboTimer = 0;
     state.run.comboResetCount = 0;
-    state.run.activePowerups.shield = 0;
-    state.run.activePowerups.magnet = 0;
-    state.run.activePowerups["slow-motion"] = 0;
-    state.run.activePowerups["double-points"] = 0;
     state.run.lives = CONFIG.MAX_LIVES;
     state.run.distance = 0;
     state.run.candies = 0;

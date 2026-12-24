@@ -1125,7 +1125,7 @@ body.is-arcade { padding: 0; overflow: hidden; }
 .is-arcade .topbar, .is-arcade .page-footer, .is-arcade .cabinet-topline, .is-arcade .cabinet-bottomline { display: none; }
 .is-arcade .cabinet { width: 100%; max-width: 1080px; padding: 0; border: 0; outline: 0; box-shadow: none; }
 .is-arcade .game-screen {
-  display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   gap: 8px; min-height: 0; height: 100vh; height: 100dvh;
   padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   overflow: hidden;
@@ -1137,7 +1137,7 @@ body.is-arcade { padding: 0; overflow: hidden; }
 .is-arcade .stat dt { font-size: clamp(7px, 1.6vw, 10px); letter-spacing: 0; }
 .is-arcade .stat dd { font-size: clamp(10px, 2.9vw, 19px); margin-top: 3px; white-space: nowrap; }
 .is-arcade .game-stage {
-  grid-row: 5; min-height: 0; width: 100%; height: 100%; margin: 0;
+  grid-row: 4; min-height: 0; width: 100%; height: 100%; margin: 0;
   display: grid; place-items: center; border: 0; box-shadow: none; background: #071710;
 }
 .is-arcade #game-canvas { width: min(100%, 800px, calc(133.333vh - 260px)); max-width: 100%; border: 1px solid var(--line); }
@@ -1145,7 +1145,7 @@ body.is-arcade { padding: 0; overflow: hidden; }
   .is-arcade .game-stage { container-type: size; }
   .is-arcade #game-canvas { width: min(100cqw, 133.333cqh, 800px); }
 }
-.is-arcade .game-controls { grid-row: 6; padding: 0; position: static; gap: 12px; background: none; border: 0; }
+.is-arcade .game-controls { grid-row: 5; padding: 0; position: static; gap: 12px; background: none; border: 0; }
 .is-arcade .game-controls span { flex: 1; max-width: 260px; }
 .is-arcade .control-button { flex: 1; max-width: 200px; min-height: 54px; }
 .is-arcade .game-overlay { z-index: 2; }
@@ -1586,22 +1586,6 @@ body.is-arcade .frost-footer-horizon {
   display: block;
 }
 
-
-/* Arcade power-up status strip */
-.powerup-status {
-  justify-self: center;
-  width: fit-content;
-  max-width: 100%;
-  padding: 5px 10px;
-  border: 1px solid rgba(139, 211, 230, .55);
-  background: rgba(6, 21, 15, .88);
-  color: var(--gold-bright);
-  font: 700 9px/1.35 var(--pixel);
-  letter-spacing: .35px;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.is-arcade .powerup-status { margin: 0; padding: 4px 8px; font-size: clamp(7px, 1.6vw, 9px); }
 
 /* Frosted Ice Glass picker panels + per-world signature glows + Cranberry Velvet accents. */
 .world-picker,
