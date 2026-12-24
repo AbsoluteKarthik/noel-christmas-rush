@@ -2893,9 +2893,19 @@
     const list = byId("achievement-list");
     const ornaments = byId("achievement-ornaments");
     const storage = byId("achievement-storage-status");
+    const recent = byId("achievement-recent");
 
     if (count) count.textContent = earned.length + " / " + DEFINITIONS.length;
     if (storage) storage.textContent = storageMessage;
+    if (recent) {
+      const names = progress.recentUnlocks.map((id) => {
+        const item = DEFINITIONS.find((entry) => entry.id === id);
+        return item ? item.title : "";
+      }).filter(Boolean);
+      recent.textContent = names.length
+        ? "RECENTLY EARNED: " + names.join(", ")
+        : "Your first ornament is waiting.";
+    }
 
     if (ornaments) {
       const nodes = ornaments.querySelectorAll("[data-achievement]");
