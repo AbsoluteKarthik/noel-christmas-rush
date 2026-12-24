@@ -237,6 +237,7 @@
     "instructions-screen",
     "leaderboard-screen",
     "game-over-screen",
+    "achievement-screen",
   ]);
 
   // Required contract element IDs (verified against origin/main index.html)
@@ -2119,6 +2120,9 @@
       distance: Math.max(0, Math.floor(state.run.distance)),
       candies: Math.max(0, Math.floor(state.run.candies)),
       bestCombo: Math.max(1, Math.floor(state.run.bestCombo)),
+      // Additive metadata for achievements; existing five event fields remain unchanged.
+      worldId: state.worldId,
+      vehicleId: state.vehicleId,
     });
     document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
 
@@ -2686,5 +2690,340 @@
     document.addEventListener("DOMContentLoaded", initLeaderboard, { once: true });
   } else {
     initLeaderboard();
+  }
+})();
+
+
+
+
+/*
+ * A11 — NOËL Christmas Achievement System.
+ * Independent progression module; consumes the immutable noel:gameover payload.
+ * It never changes gameplay state, collision rules, score formulas or NOEL_ENGINE.
+ */
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "noel.achievements.v1";
+  const MAX_RUN_IDS = 4096;
+  const MAX_COUNTER = 1000000000;
+  const MAX_COMBO = 8;
+
+  const WORLD_IDS = Object.freeze(["silent-village", "midnight-sky", "aurora-peaks"]);
+  const VEHICLE_IDS = Object.freeze(["santas-sleigh", "reindeer", "noel-express"]);
+
+  const DEFINITIONS = Object.freeze([
+    { id: "first-christmas", title: "First Christmas", description: "Complete your first valid run.", ornament: "★" },
+    { id: "peppermint-collector", title: "Peppermint Collector", description: "Collect 25 peppermints across all completed runs.", ornament: "🍬" },
+    { id: "christmas-traveller", title: "Christmas Traveller", description: "Travel 1,000 cumulative logical meters.", ornament: "❄" },
+    { id: "combo-master", title: "Combo Master", description: "Reach the maximum ×8 combo multiplier.", ornament: "✦" },
+    { id: "winter-explorer", title: "Winter Explorer", description: "Complete runs in all three Christmas worlds.", ornament: "🌟" },
+    { id: "garage-explorer", title: "Garage Explorer", description: "Complete runs with all three Christmas vehicles.", ornament: "🔔" },
+    { id: "personal-best", title: "Personal Best", description: "Beat an existing personal-best score.", ornament: "🏆" },
+    { id: "christmas-legend", title: "Christmas Legend", description: "Unlock every other Christmas achievement.", ornament: "🎄" },
+  ]);
+
+  const DEFAULT_PROGRESS = () => ({
+    runCount: 0,
+    totalCandies: 0,
+    totalMeters: 0,
+    maxCombo: 1,
+    worlds: [],
+    vehicles: [],
+    personalBestSeen: 0,
+    personalBestEarned: false,
+    processedRunIds: [],
+    recentUnlocks: [],
+  });
+
+  let progress = DEFAULT_PROGRESS();
+  let storageAvailable = true;
+  let storageMessage = "Progress is saved on this device.";
+
+  const byId = (id) => document.getElementById(id);
+  const isSafeCount = (value) =>
+    Number.isSafeInteger(value) && value >= 0 && value <= MAX_COUNTER;
+
+  function uniqueAllowed(values, allowed) {
+    if (!Array.isArray(values)) return [];
+    return [...new Set(values.filter((value) => typeof value === "string" && allowed.includes(value)))];
+  }
+
+  function normalizeRunIds(values) {
+    if (!Array.isArray(values)) return [];
+    return [...new Set(values.filter((value) =>
+      typeof value === "string" && value.length > 0 && value.length <= 128
+    ))].slice(-MAX_RUN_IDS);
+  }
+
+  function readHudBest() {
+    const element = byId("best-score-value");
+    if (!element) return 0;
+    const value = String(element.textContent || "").trim();
+    if (!/^\d{1,16}$/.test(value)) return 0;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+  }
+
+  function loadProgress() {
+    progress = DEFAULT_PROGRESS();
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (!data || typeof data !== "object" || Array.isArray(data) || data.version !== 1) {
+          storageMessage = "Saved tree data was invalid. A fresh tree has started.";
+        } else {
+          progress.runCount = isSafeCount(data.runCount) ? data.runCount : 0;
+          progress.totalCandies = isSafeCount(data.totalCandies) ? data.totalCandies : 0;
+          progress.totalMeters = isSafeCount(data.totalMeters) ? data.totalMeters : 0;
+          progress.maxCombo = Number.isSafeInteger(data.maxCombo)
+            ? Math.max(1, Math.min(MAX_COMBO, data.maxCombo))
+            : 1;
+          progress.worlds = uniqueAllowed(data.worlds, WORLD_IDS);
+          progress.vehicles = uniqueAllowed(data.vehicles, VEHICLE_IDS);
+          progress.personalBestSeen = isSafeCount(data.personalBestSeen) ? data.personalBestSeen : 0;
+          progress.personalBestEarned = data.personalBestEarned === true;
+          progress.processedRunIds = normalizeRunIds(data.processedRunIds);
+          progress.recentUnlocks = uniqueAllowed(
+            data.recentUnlocks,
+            DEFINITIONS.map((item) => item.id)
+          ).slice(0, 8);
+        }
+      }
+      progress.personalBestSeen = Math.max(progress.personalBestSeen, readHudBest());
+    } catch (_) {
+      storageAvailable = false;
+      storageMessage = "Browser storage is unavailable. Ornaments will last for this session.";
+    }
+  }
+
+  function saveProgress() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        version: 1,
+        runCount: progress.runCount,
+        totalCandies: progress.totalCandies,
+        totalMeters: progress.totalMeters,
+        maxCombo: progress.maxCombo,
+        worlds: progress.worlds,
+        vehicles: progress.vehicles,
+        personalBestSeen: progress.personalBestSeen,
+        personalBestEarned: progress.personalBestEarned,
+        processedRunIds: progress.processedRunIds.slice(-MAX_RUN_IDS),
+        recentUnlocks: progress.recentUnlocks.slice(0, 8),
+      }));
+      storageAvailable = true;
+      storageMessage = "Progress is saved on this device.";
+      return true;
+    } catch (_) {
+      storageAvailable = false;
+      storageMessage = "Browser storage is unavailable. Ornaments will last for this session.";
+      return false;
+    }
+  }
+
+  function validRun(event) {
+    const detail = event && event.detail;
+    if (!detail || typeof detail !== "object") return null;
+    if (
+      typeof detail.runId !== "string" ||
+      detail.runId.length === 0 ||
+      detail.runId.length > 128 ||
+      !isSafeCount(detail.score) ||
+      !isSafeCount(detail.distance) ||
+      !isSafeCount(detail.candies) ||
+      !Number.isSafeInteger(detail.bestCombo) ||
+      detail.bestCombo < 1
+    ) return null;
+
+    return {
+      runId: detail.runId,
+      score: detail.score,
+      distance: detail.distance,
+      candies: detail.candies,
+      bestCombo: Math.min(MAX_COMBO, detail.bestCombo),
+      worldId: WORLD_IDS.includes(detail.worldId) ? detail.worldId : null,
+      vehicleId: VEHICLE_IDS.includes(detail.vehicleId) ? detail.vehicleId : null,
+    };
+  }
+
+  function increment(current, amount) {
+    return Math.min(MAX_COUNTER, current + amount);
+  }
+
+  function unlockedIds() {
+    const earned = [];
+    if (progress.runCount >= 1) earned.push("first-christmas");
+    if (progress.totalCandies >= 25) earned.push("peppermint-collector");
+    if (progress.totalMeters >= 1000) earned.push("christmas-traveller");
+    if (progress.maxCombo >= MAX_COMBO) earned.push("combo-master");
+    if (progress.worlds.length >= WORLD_IDS.length) earned.push("winter-explorer");
+    if (progress.vehicles.length >= VEHICLE_IDS.length) earned.push("garage-explorer");
+    if (progress.personalBestEarned) earned.push("personal-best");
+    if (earned.length === DEFINITIONS.length - 1) earned.push("christmas-legend");
+    return earned;
+  }
+
+  function progressFor(id) {
+    switch (id) {
+      case "first-christmas": return { current: Math.min(progress.runCount, 1), target: 1 };
+      case "peppermint-collector": return { current: progress.totalCandies, target: 25 };
+      case "christmas-traveller": return { current: progress.totalMeters, target: 1000 };
+      case "combo-master": return { current: progress.maxCombo, target: MAX_COMBO };
+      case "winter-explorer": return { current: progress.worlds.length, target: WORLD_IDS.length };
+      case "garage-explorer": return { current: progress.vehicles.length, target: VEHICLE_IDS.length };
+      case "personal-best": return { current: progress.personalBestEarned ? 1 : 0, target: 1 };
+      case "christmas-legend": return { current: Math.min(unlockedIds().length, DEFINITIONS.length - 1), target: DEFINITIONS.length - 1 };
+      default: return { current: 0, target: 1 };
+    }
+  }
+
+  function appendText(parent, tag, className, value) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = String(value);
+    parent.appendChild(node);
+    return node;
+  }
+
+  function render() {
+    const earned = unlockedIds();
+    const count = byId("achievement-count");
+    const list = byId("achievement-list");
+    const ornaments = byId("achievement-ornaments");
+    const storage = byId("achievement-storage-status");
+    const recent = byId("achievement-recent");
+
+    if (count) count.textContent = earned.length + " / " + DEFINITIONS.length;
+    if (storage) storage.textContent = storageMessage;
+    if (recent) {
+      const names = progress.recentUnlocks.map((id) => {
+        const item = DEFINITIONS.find((entry) => entry.id === id);
+        return item ? item.title : "";
+      }).filter(Boolean);
+      recent.textContent = names.length
+        ? "RECENTLY EARNED: " + names.join(", ")
+        : "Your first ornament is waiting.";
+    }
+
+    if (ornaments) {
+      const nodes = ornaments.querySelectorAll("[data-achievement]");
+      nodes.forEach((node) => {
+        const id = node.getAttribute("data-achievement");
+        const unlocked = earned.includes(id);
+        node.classList.toggle("is-unlocked", unlocked);
+        node.setAttribute("aria-label", unlocked ? "Unlocked ornament" : "Locked ornament");
+      });
+    }
+
+    if (!list) return;
+    list.textContent = "";
+    DEFINITIONS.forEach((definition) => {
+      const unlocked = earned.includes(definition.id);
+      const meter = progressFor(definition.id);
+      const item = document.createElement("li");
+      item.className = unlocked ? "achievement-card is-unlocked" : "achievement-card is-locked";
+      appendText(item, "span", "achievement-card-ornament", unlocked ? definition.ornament : "•");
+      const copy = document.createElement("div");
+      copy.className = "achievement-card-copy";
+      appendText(copy, "strong", "achievement-card-title", definition.title);
+      appendText(copy, "span", "achievement-card-description", definition.description);
+      item.appendChild(copy);
+      const right = document.createElement("div");
+      right.className = "achievement-card-progress";
+      appendText(right, "span", "achievement-card-state", unlocked ? "UNLOCKED" : "LOCKED");
+      appendText(right, "span", "achievement-card-count", Math.min(meter.current, meter.target) + " / " + meter.target);
+      item.appendChild(right);
+      list.appendChild(item);
+    });
+  }
+
+  function showScreen(screenId) {
+    const engine = window.NOEL_ENGINE;
+    if (engine && typeof engine.showScreen === "function") {
+      engine.showScreen(screenId);
+    }
+  }
+
+  function announceUnlocks(newIds) {
+    const names = newIds.map((id) => {
+      const item = DEFINITIONS.find((entry) => entry.id === id);
+      return item ? item.title : "";
+    }).filter(Boolean);
+
+    const summary = names.length
+      ? "NEW ORNAMENT" + (names.length > 1 ? "S EARNED: " : " EARNED: ") + names.join(", ") + ". VISIT YOUR CHRISTMAS TREE!"
+      : "Run recorded. Keep playing to earn your next ornament.";
+
+    const feedback = byId("achievement-feedback");
+    const recent = byId("achievement-recent");
+    if (feedback) feedback.textContent = summary;
+    if (recent) recent.textContent = names.length
+      ? "RECENTLY EARNED: " + names.join(", ")
+      : summary;
+  }
+
+  function handleCompletedRun(event) {
+    const run = validRun(event);
+    if (!run || progress.processedRunIds.includes(run.runId)) return;
+
+    const previous = unlockedIds();
+    progress.processedRunIds.push(run.runId);
+    progress.processedRunIds = progress.processedRunIds.slice(-MAX_RUN_IDS);
+
+    progress.runCount = increment(progress.runCount, 1);
+    progress.totalCandies = increment(progress.totalCandies, run.candies);
+    progress.totalMeters = increment(progress.totalMeters, run.distance);
+    progress.maxCombo = Math.max(progress.maxCombo, run.bestCombo);
+
+    if (run.worldId && !progress.worlds.includes(run.worldId)) {
+      progress.worlds.push(run.worldId);
+    }
+    if (run.vehicleId && !progress.vehicles.includes(run.vehicleId)) {
+      progress.vehicles.push(run.vehicleId);
+    }
+
+    if (progress.personalBestSeen > 0 && run.score > progress.personalBestSeen) {
+      progress.personalBestEarned = true;
+    }
+    progress.personalBestSeen = Math.max(progress.personalBestSeen, run.score);
+
+    const current = unlockedIds();
+    const justEarned = current.filter((id) => !previous.includes(id));
+    progress.recentUnlocks = justEarned.slice(0, 8);
+    saveProgress();
+    render();
+    announceUnlocks(justEarned);
+  }
+
+  function init() {
+    loadProgress();
+    render();
+
+    const openButton = byId("achievement-button");
+    const backButton = byId("achievement-back-button");
+    if (openButton) {
+      openButton.addEventListener("click", () => {
+        render();
+        showScreen("achievement-screen");
+      });
+    }
+    if (backButton) {
+      backButton.addEventListener("click", () => showScreen("home-screen"));
+    }
+
+    document.addEventListener("noel:gameover", handleCompletedRun);
+    window.addEventListener("storage", (event) => {
+      if (event.key !== STORAGE_KEY) return;
+      loadProgress();
+      render();
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
   }
 })();
