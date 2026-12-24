@@ -1087,49 +1087,109 @@ textarea:focus-visible, a:focus-visible {
   .challenge-results-panel .duel-actions button { width: min(100%, 280px); }
 }
 
-
-/* Team polish — compact in-game layout and clearer home-screen actions. */
-.home-screen .moon {
-  top: 2%;
-  right: 4%;
-  width: 56px;
+/* Agency polish: compact cabinet, accessible settings and viewport-sized play. */
+.home-screen {
+  min-height: 0; padding: clamp(16px, 4vw, 44px); gap: 18px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center; background: radial-gradient(ellipse at 20% 15%, #21483c, #091b17 72%);
 }
-.menu-button-primary {
-  min-height: 72px;
-  font-size: 18px;
+.title-lockup { padding-top: 0; min-width: 0; align-self: center; }
+.game-logo { font-size: clamp(68px, 10vw, 126px); letter-spacing: -.08em; }
+#home-art {
+  display: block; width: 100%; height: auto; margin: 16px 0 0;
+  image-rendering: pixelated; border: 1px solid var(--line);
 }
-
-/* Keep the playfield dominant on phones without crushing the portrait HUD. */
-@media (max-width: 760px) {
-  body:has(#game-screen:not([hidden])) .topbar,
-  body:has(#game-screen:not([hidden])) .page-footer,
-  body:has(#game-screen:not([hidden])) .cabinet-topline,
-  body:has(#game-screen:not([hidden])) .cabinet-bottomline {
-    display: none;
-  }
-  body:has(#game-screen:not([hidden])) .game-screen {
-    padding: 8px;
-  }
-  body:has(#game-screen:not([hidden])) .game-heading {
-    margin-bottom: 6px;
-  }
-  body:has(#game-screen:not([hidden])) .game-heading > div {
-    display: none;
-  }
-  body:has(#game-screen:not([hidden])) .hud {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px;
-    margin-bottom: 8px;
-  }
-  body:has(#game-screen:not([hidden])) .game-controls {
-    padding-top: 10px;
-  }
+.tagline { letter-spacing: .4px; line-height: 1.5; }
+.main-menu { width: 100%; margin: 0; padding: 12px; gap: 6px; }
+.menu-button { min-height: 48px; grid-template-columns: 14px 1fr auto; letter-spacing: .3px; }
+.menu-button-primary { background: var(--cranberry); border-color: var(--gold); color: var(--ivory); min-height: 72px; font-size: 18px; }
+.menu-button-primary kbd { color: var(--ivory); }
+.extra-menu summary, .run-settings summary {
+  cursor: pointer; color: var(--gold-bright); font: 700 12px/1.5 var(--pixel);
+  padding: 14px 12px; min-height: 44px; border: 1px solid var(--line);
 }
-
-/* Five HUD columns become too tight on narrow portrait phones: keep three. */
-@media (max-width: 420px) {
-  body:has(#game-screen:not([hidden])) .hud {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+summary:focus-visible { outline: 3px solid var(--gold-bright); outline-offset: 3px; }
+.run-settings { grid-column: 1 / -1; min-width: 0; }
+.run-settings summary span { display: block; color: var(--muted); font: 12px/1.5 var(--body); margin: 4px 0 0 16px; }
+.run-settings .world-picker, .run-settings .vehicle-picker, .run-settings .arcade-mode-picker { width: 100%; margin: 12px 0 0; }
+.home-footer { position: static; grid-column: 1 / -1; justify-content: center; flex-wrap: wrap; }
+.record-chase { display: flex; align-items: center; gap: 10px; color: var(--gold-bright); font: 700 10px/1.2 var(--pixel); }
+.record-chase progress { flex: 1; width: 0; height: 9px; accent-color: var(--gold); }
+body.is-arcade { padding: 0; overflow: hidden; }
+.is-arcade .topbar, .is-arcade .page-footer, .is-arcade .cabinet-topline, .is-arcade .cabinet-bottomline { display: none; }
+.is-arcade .cabinet { width: 100%; max-width: 1080px; padding: 0; border: 0; outline: 0; box-shadow: none; }
+.is-arcade .game-screen {
+  display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  gap: 8px; min-height: 0; height: 100vh; height: 100dvh;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+.is-arcade .game-heading, .is-arcade .hud { margin: 0; }
+.is-arcade .game-heading h2 { font-size: clamp(16px, 4vw, 28px); }
+.is-arcade .hud { grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; }
+.is-arcade .stat { min-width: 0; padding: 5px 1px; }
+.is-arcade .stat dt { font-size: clamp(7px, 1.6vw, 10px); letter-spacing: 0; }
+.is-arcade .stat dd { font-size: clamp(10px, 2.9vw, 19px); margin-top: 3px; white-space: nowrap; }
+.is-arcade .game-stage {
+  grid-row: 4; min-height: 0; width: 100%; height: 100%; margin: 0;
+  display: grid; place-items: center; border: 0; box-shadow: none; background: #071710;
+}
+.is-arcade #game-canvas { width: min(100%, 800px, calc(133.333vh - 260px)); max-width: 100%; border: 1px solid var(--line); }
+@supports (width: 1cqh) {
+  .is-arcade .game-stage { container-type: size; }
+  .is-arcade #game-canvas { width: min(100cqw, 133.333cqh, 800px); }
+}
+.is-arcade .game-controls { grid-row: 5; padding: 0; position: static; gap: 12px; background: none; border: 0; }
+.is-arcade .game-controls span { flex: 1; max-width: 260px; }
+.is-arcade .control-button { flex: 1; max-width: 200px; min-height: 54px; }
+.is-arcade .game-overlay { z-index: 2; }
+.is-arcade .pixel-panel { max-height: 100%; overflow: auto; padding: 12px; }
+.is-arcade .pixel-panel h2 { font-size: 24px; margin: 4px 0; }
+.is-arcade .pixel-panel .action-button { margin-top: 4px; }
+.is-arcade .pixel-panel .sound-button { display: block; margin: 8px auto 0; min-height: 44px; cursor: pointer; }
+.is-arcade .pixel-panel .text-button { min-height: 44px; }
+.practice-panel { margin: 24px auto 0; max-width: 440px; padding: 16px; border: 1px solid var(--line); background: #071710; }
+.practice-panel h3 { font: 700 16px var(--pixel); color: var(--gold-bright); margin: 0; }
+.practice-track { display: grid; grid-template-columns: repeat(3,1fr); margin: 12px 0; background: #294b46; min-height: 110px; border: 2px solid var(--gold); }
+.practice-lane { position: relative; border-right: 1px dashed #bbd3c3; }
+.practice-lane:last-child { border: 0; }
+.practice-lane[data-item="candy"]::before { content: ""; position: absolute; top: 12px; left: calc(50% - 13px); width: 26px; height: 26px; border-radius: 50%; background: repeating-conic-gradient(var(--ivory) 0deg 45deg,var(--cranberry) 45deg 90deg); }
+.practice-lane[data-item="hazard"]::before { content: ""; position: absolute; top: 12px; left: calc(50% - 13px); width: 26px; height: 26px; background: linear-gradient(90deg,transparent 40%,var(--gold) 40% 60%,transparent 60%),var(--cranberry); border: 2px solid var(--gold); }
+.practice-lane[data-player]::after { content: ""; position: absolute; bottom: 12px; left: calc(50% - 19px); width: 38px; height: 22px; background: var(--cranberry); border: solid var(--gold); border-width: 4px 2px 5px; box-shadow: 0 5px #152b25; }
+.practice-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.practice-note { color: var(--muted); font-size: 12px; }
+.run-summary { display: flex; justify-content: center; gap: 20px; font: 700 10px var(--pixel); color: var(--muted); }
+.run-summary strong { display: block; font-size: 19px; color: var(--gold); margin-bottom: 4px; }
+.replay-button { display: block; margin: 18px auto 0; max-width: 100%; }
+#game-over-screen .text-button, #instructions-screen .text-button { min-height: 44px; }
+@media (max-width: 650px) {
+  .home-screen { grid-template-columns: 1fr; padding: 16px 12px; gap: 12px; }
+  .title-lockup .eyebrow { margin-bottom: 6px; }
+  #home-art { max-height: 155px; object-fit: cover; margin-top: 8px; }
+  .game-subtitle { margin-top: 9px; }
+  .pixel-rule { margin: 12px auto 6px; }
+  .main-menu { max-width: 420px; }
+  .menu-button-primary { min-height: 72px; }
+  .menu-button kbd { display: none; }
+  .home-footer { font-size: 8px; }
+}
+/* Narrow portrait HUD: retain upstream's readable three-column layout.
+   Landscape retains the compact five-column row below. */
+@media (max-width: 420px) and (orientation: portrait) {
+  .is-arcade .hud { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .is-arcade .stat dd { font-size: clamp(12px, 4vw, 18px); }
+  .is-arcade .stat { padding: 5px 2px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .is-arcade .game-screen { gap: 3px; padding: 5px; }
+  .is-arcade .game-heading .eyebrow { display: none; }
+  .is-arcade .game-heading h2 { font-size: 15px; }
+  .is-arcade .game-mode-label { margin: 1px 0; font-size: 9px; }
+  .is-arcade .stat { padding: 3px 1px; }
+  .is-arcade .control-button { min-height: 44px; padding: 4px; }
+  .is-arcade .small-button { padding: 7px 10px; }
+  .is-arcade #game-canvas { width: min(100%, calc(133.333vh - 167px), 800px); }
+  @supports (width: 1cqh) {
+    .is-arcade #game-canvas { width: min(100cqw, 133.333cqh, 800px); }
   }
 }
