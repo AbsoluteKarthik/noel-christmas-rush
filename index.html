@@ -53,6 +53,25 @@
         <p class="tagline">CHASE THE MAGIC. BEAT YOUR BEST.</p>
       </div>
 
+      <fieldset class="arcade-mode-picker" aria-describedby="arcade-mode-help">
+        <legend>SELECT ARCADE MODE</legend>
+        <label class="arcade-mode-option">
+          <input type="radio" name="selected-mode" value="classic-rush" checked>
+          <span class="arcade-mode-card">
+            <strong>CLASSIC RUSH</strong>
+            <small>Endless run · Three lives · Original scoring</small>
+          </span>
+        </label>
+        <label class="arcade-mode-option">
+          <input type="radio" name="selected-mode" value="time-attack">
+          <span class="arcade-mode-card">
+            <strong>TIME ATTACK</strong>
+            <small>60 seconds · Beat the clock · Same scoring rules</small>
+          </span>
+        </label>
+        <p id="arcade-mode-help" class="arcade-mode-help">Choose a mode before starting. Your selection is locked for the run.</p>
+      </fieldset>
+
       <nav class="main-menu" aria-label="Main menu">
         <button id="play-button" class="menu-button menu-button-primary" type="button">
           <span class="menu-cursor" aria-hidden="true">▶</span><span>START GAME</span><kbd>ENTER</kbd>
@@ -153,7 +172,7 @@
 
     <section id="game-screen" class="screen game-screen" hidden aria-label="Game">
       <div class="game-heading">
-        <div><p class="eyebrow">WORLD 01</p><h2>SILENT VILLAGE</h2></div>
+        <div><p class="eyebrow">WORLD 01</p><h2>SILENT VILLAGE</h2><p id="mode-label" class="game-mode-label">CLASSIC RUSH · ENDLESS</p></div>
         <button id="pause-button" class="small-button" type="button">Ⅱ PAUSE</button>
       </div>
       <dl class="hud">
@@ -161,7 +180,7 @@
         <div class="stat"><dt>BEST</dt><dd id="best-score-value">000000</dd></div>
         <div class="stat"><dt>COMBO</dt><dd id="combo-value">×1</dd></div>
         <div class="stat"><dt>LIVES</dt><dd id="lives-value">♥ ♥ ♥</dd></div>
-        <div class="stat"><dt>TIME</dt><dd id="time-value">45</dd></div>
+        <div class="stat"><dt id="time-label">TIME</dt><dd id="time-value">00</dd></div>
       </dl>
       <div class="game-stage">
         <canvas id="game-canvas" width="800" height="600" aria-label="NOËL game area"></canvas>
@@ -192,7 +211,12 @@
     <section id="leaderboard-screen" class="screen content-screen" hidden>
       <p class="eyebrow">THE NORTH POLE RECORD BOOK</p>
       <h2>HALL OF FAME</h2>
-      <p class="section-copy">Top 10 scores saved on this device.</p>
+      <p class="section-copy">Separate local records for each scoring mode. Classic Rush is shown by default.</p>
+      <label class="leaderboard-filter-label" for="leaderboard-mode-filter">RECORD CATEGORY</label>
+      <select id="leaderboard-mode-filter" class="leaderboard-mode-filter">
+        <option value="classic-rush" selected>CLASSIC RUSH</option>
+        <option value="time-attack">TIME ATTACK</option>
+      </select>
       <ol id="leaderboard-list" class="leaderboard-list" aria-live="polite"></ol>
       <p id="leaderboard-empty" class="empty-state">NO RECORDS YET. MAKE THE FIRST ONE!</p>
       <button id="leaderboard-back-button" class="action-button" type="button">BACK TO MENU</button>
