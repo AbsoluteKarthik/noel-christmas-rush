@@ -107,7 +107,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
 .stat dd { margin: 5px 0 0; color: var(--gold-bright); font: 900 clamp(15px, 2vw, 22px) var(--pixel); font-variant-numeric: tabular-nums; }
 .game-stage { position: relative; width: min(100%, 760px); margin: auto; border: 3px solid #8e754b; background: #081b20; box-shadow: 0 0 0 4px #06110c; }
 #game-canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; image-rendering: pixelated; touch-action: none; }
-.game-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #06130edc; }
+.game-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(6, 19, 14, 0.56); backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); }
 .pixel-panel { width: min(90%, 340px); padding: 28px; text-align: center; border: 2px solid var(--gold); background: #102b22; box-shadow: 7px 7px #050e0a; }
 .pixel-panel h2 { margin: 0 0 22px; font: 900 36px var(--display); letter-spacing: 0.05em; color: var(--ivory); }
 .small-button, .action-button, .control-button { border: 2px solid var(--gold); background: var(--cranberry); color: var(--ivory); padding: 11px 16px; font: 700 11px var(--pixel); letter-spacing: 1px; cursor: pointer; box-shadow: 3px 3px #06110c; }
@@ -1137,7 +1137,7 @@ body.is-arcade { padding: 0; overflow: hidden; }
 .is-arcade .stat dt { font-size: clamp(7px, 1.6vw, 10px); letter-spacing: 0; }
 .is-arcade .stat dd { font-size: clamp(10px, 2.9vw, 19px); margin-top: 3px; white-space: nowrap; }
 .is-arcade .game-stage {
-  grid-row: 4; min-height: 0; width: 100%; height: 100%; margin: 0;
+  grid-row: 5; min-height: 0; width: 100%; height: 100%; margin: 0;
   display: grid; place-items: center; border: 0; box-shadow: none; background: #071710;
 }
 .is-arcade #game-canvas { width: min(100%, 800px, calc(133.333vh - 260px)); max-width: 100%; border: 1px solid var(--line); }
@@ -1145,7 +1145,7 @@ body.is-arcade { padding: 0; overflow: hidden; }
   .is-arcade .game-stage { container-type: size; }
   .is-arcade #game-canvas { width: min(100cqw, 133.333cqh, 800px); }
 }
-.is-arcade .game-controls { grid-row: 5; padding: 0; position: static; gap: 12px; background: none; border: 0; }
+.is-arcade .game-controls { grid-row: 6; padding: 0; position: static; gap: 12px; background: none; border: 0; }
 .is-arcade .game-controls span { flex: 1; max-width: 260px; }
 .is-arcade .control-button { flex: 1; max-width: 200px; min-height: 54px; }
 .is-arcade .game-overlay { z-index: 2; }
