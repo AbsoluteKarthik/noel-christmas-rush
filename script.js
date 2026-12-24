@@ -149,8 +149,9 @@
   const CHALLENGE_SEED_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
   function hashChallengeSeed(seedCode) {
-    if (typeof seedCode !== "string" || !/^[A-HJ-NP-Z2-9]{8}$/.test(seedCode)) {
-      return null;
+    if (typeof seedCode !== "string" || seedCode.length !== 8) return null;
+    for (let i = 0; i < seedCode.length; i += 1) {
+      if (!CHALLENGE_SEED_ALPHABET.includes(seedCode[i])) return null;
     }
     let hash = 0x811c9dc5;
     for (let i = 0; i < seedCode.length; i += 1) {
@@ -2812,7 +2813,8 @@
   function handleGameOver(event) {
     const payload = event && event.detail;
     if (!validRunPayload(payload)) return;
-    if (payload.mode === "local-duel") return;
+    // Challenge Duel results are handled by its own local result store.
+    if (payload.mode !== "arcade") return;
 
     // Copy only the frozen engine payload fields; never alter event.detail.
     pendingRun = Object.freeze({
@@ -3079,7 +3081,7 @@
 
   function validRun(event) {
     const detail = event && event.detail;
-    if (!detail || typeof detail !== "object") return null;
+    if (!detail || typeof detail !== "object" || detail.mode !== "arcade") return null;
     if (
       typeof detail.runId !== "string" ||
       detail.runId.length === 0 ||
