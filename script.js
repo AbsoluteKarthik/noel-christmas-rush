@@ -2880,6 +2880,7 @@
       distance: detail.distance,
       candies: detail.candies,
       bestCombo: Math.min(MAX_COMBO, detail.bestCombo),
+      mode: detail.mode === "local-duel" ? "local-duel" : "arcade",
       worldId: WORLD_IDS.includes(detail.worldId) ? detail.worldId : null,
       vehicleId: VEHICLE_IDS.includes(detail.vehicleId) ? detail.vehicleId : null,
     };
@@ -3021,10 +3022,13 @@
       progress.vehicles.push(run.vehicleId);
     }
 
-    if (progress.personalBestSeen > 0 && run.score > progress.personalBestSeen) {
-      progress.personalBestEarned = true;
+    // Duel scores are intentionally excluded from the arcade personal-best milestone.
+    if (run.mode !== "local-duel") {
+      if (progress.personalBestSeen > 0 && run.score > progress.personalBestSeen) {
+        progress.personalBestEarned = true;
+      }
+      progress.personalBestSeen = Math.max(progress.personalBestSeen, run.score);
     }
-    progress.personalBestSeen = Math.max(progress.personalBestSeen, run.score);
 
     const current = unlockedIds();
     const justEarned = current.filter((id) => !previous.includes(id));
