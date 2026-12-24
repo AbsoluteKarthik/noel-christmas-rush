@@ -2,15 +2,17 @@
   "use strict";
 
   /* ==========================================================================
-     NOËL — Christmas Rush | Phase A04: Collectibles, Scoring & Difficulty
+     NOËL — Christmas Rush | Phase A05: Silent Village Retro Renderer
      Author: Arnav Patel (Lead Gameplay Engineer)
-     Scope:  A01 foundation + A02 controls + A03 obstacles/swept collision +
-             A04 peppermint collectibles, distance + candy scoring model,
-             bounded combo multiplier (×1..×8) with single-reset decay,
-             and capped gradual difficulty progression.
-     Excluded (by A04 rules):
-             No persistent leaderboard storage (Karthik's scope) and no
-             final village scenery artwork (A05).
+     Scope:  A01–A04 gameplay engine + complete original 16-bit procedural
+             Canvas 2D renderer for Silent Village: cached offscreen night
+             sky/moon/stars/mountains/cottages/glowing windows, scrolling
+             decorated pines & festive bollards, candy-bordered 3-lane trail,
+             detailed Santa's Sleigh sprite, distinct hazard vs. peppermint
+             artwork, bounded burst particles, combo popups, subtle hit shake,
+             and prefers-reduced-motion support.
+     Excluded:
+             Optional extra worlds/vehicles (A08) and leaderboard persistence.
      ========================================================================== */
 
   // --------------------------------------------------------------------------
@@ -83,8 +85,12 @@
     MAX_POPUPS: 12,
     POPUP_SECONDS: 0.85,
 
-    // Bounded snow particles for minimal stage backdrop
-    SNOW_COUNT: 36,
+    // Bounded snow, burst particles & camera feedback (A05)
+    SNOW_COUNT: 42,
+    MAX_BURSTS: 40,
+    SHAKE_SECONDS: 0.22,
+    SHAKE_MAX_PX: 6,
+    SIDE_PROP_PAIRS: 6,
 
     // Approved NOËL 1990s retro Christmas palette
     COLORS: Object.freeze({
@@ -93,14 +99,25 @@
       cranberry: "#A52235",
       ivory: "#F5EDD9",
       gold: "#D9B675",
-      skyTop: "#081B25",
-      skyBottom: "#143B3C",
+      skyTop: "#061420",
+      skyMid: "#0D1C2B",
+      skyBottom: "#17423B",
       snowGround: "#DCE8DC",
-      snowTrack: "#EDF3EC",
+      snowShade: "#C1D3C7",
+      snowTrack: "#F2F4EC",
+      trackCenter: "#F9FAF4",
       trackEdge: "#8E754B",
-      laneDash: "#B7C9BD",
-      mountainBack: "#132F2D",
+      laneDash: "#AFC2B4",
+      mountainBack: "#112832",
+      mountainFront: "#163833",
+      pineDark: "#0E2D24",
+      pineMid: "#1B4A3A",
+      pineSnow: "#EEF4EC",
+      cottageWall: "#5A3A2E",
+      cottageRoof: "#3B241E",
+      windowGlow: "#F8D57E",
       moon: "#F5E8B9",
+      moonHalo: "rgba(245, 232, 185, 0.14)",
       iceMain: "#8BD3E6",
       iceHighlight: "#DFF6FC",
       iceEdge: "#3C7D96",
@@ -171,6 +188,7 @@
       tilt: 0,
       invulnTimer: 0,
       hitFlashTimer: 0,
+      shakeTimer: 0,
     },
 
     // Active entity collections (bounded & cleaned each step)
@@ -180,8 +198,12 @@
       obstacles: [],
       collectibles: [],
       particles: [],
+      bursts: [],
       snowflakes: [],
     },
+
+    // Accessibility preference (updated on init & media query changes)
+    reducedMotion: false,
 
     // Spawner fairness state (ensures reachable safe path across waves)
     spawner: {
@@ -228,9 +250,19 @@
     },
   };
 
-  // Cached DOM references & Canvas 2D context (private to this module)
+  // Cached DOM references, Canvas 2D context & in-memory static backdrop surface
   const dom = Object.create(null);
   let ctx = null;
+  let backdropCache = null;
+
+  function detectReducedMotion() {
+    if (typeof window.matchMedia !== "function") return false;
+    try {
+      return Boolean(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch (_) {
+      return false;
+    }
+  }
 
   // --------------------------------------------------------------------------
   // 3. LOGICAL COORDINATE SYSTEM (Pseudo-3D Track Projection)
@@ -531,8 +563,47 @@
     state.run.combo = Math.min(CONFIG.COMBO_MAX, state.run.combo + 1);
     state.run.comboTimer = CONFIG.COMBO_WINDOW_SEC;
 
-    spawnScorePopup(item.lane, CONFIG.PLAYER_Z - 0.04, "+" + points);
+    spawnScorePopup(
+      item.lane,
+      CONFIG.PLAYER_Z - 0.04,
+      earnedCombo >= 4 ? "+" + points + " ×" + earnedCombo + "!" : "+" + points
+    );
+    spawnBurst(item.lane, CONFIG.PLAYER_Z - 0.02, CONFIG.COLORS.gold, 8);
     return points;
+  }
+
+  function spawnBurst(lane, z, color, count) {
+    if (state.reducedMotion) return;
+    const bursts = state.entities.bursts;
+    const total = Math.max(1, Math.min(count || 6, 12));
+    for (let i = 0; i < total; i += 1) {
+      if (bursts.length >= CONFIG.MAX_BURSTS) bursts.shift();
+      const angle = (Math.PI * 2 * i) / total + (i % 2) * 0.25;
+      const speed = 55 + (i % 3) * 38;
+      bursts.push({
+        lane,
+        z,
+        dx: Math.cos(angle) * speed,
+        dy: Math.sin(angle) * speed - 35,
+        size: i % 2 === 0 ? 5 : 3,
+        color,
+        age: 0,
+        maxAge: 0.42 + (i % 3) * 0.08,
+      });
+    }
+  }
+
+  function updateBursts(stepDt) {
+    const list = state.entities.bursts;
+    const survivors = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const b = list[i];
+      b.age += stepDt;
+      if (b.age < b.maxAge) {
+        survivors.push(b);
+      }
+    }
+    state.entities.bursts = survivors;
   }
 
   function updateCollectibles(stepDt) {
@@ -641,6 +712,8 @@
     resetCombo();
     state.player.invulnTimer = CONFIG.INVULN_SECONDS;
     state.player.hitFlashTimer = CONFIG.HIT_FLASH_SECONDS;
+    state.player.shakeTimer = state.reducedMotion ? 0 : CONFIG.SHAKE_SECONDS;
+    spawnBurst(obs.lane, CONFIG.PLAYER_Z - 0.02, CONFIG.COLORS.ivory, 10);
 
     if (state.run.lives <= 0) {
       endGame();
@@ -689,28 +762,254 @@
     return false;
   }
 
+  function drawPixelPine(targetCtx, cx, baseY, scale, decorated) {
+    const { COLORS } = CONFIG;
+    const trunkW = Math.max(3, Math.round(10 * scale));
+    const trunkH = Math.max(4, Math.round(16 * scale));
+    targetCtx.fillStyle = COLORS.woodDark;
+    targetCtx.fillRect(Math.round(cx - trunkW / 2), Math.round(baseY - trunkH), trunkW, trunkH);
+
+    // Three stepped pixel foliage tiers
+    const tiers = [
+      { w: 54, h: 24, y: 12 },
+      { w: 42, h: 22, y: 30 },
+      { w: 28, h: 20, y: 46 },
+    ];
+    for (let t = 0; t < tiers.length; t += 1) {
+      const tier = tiers[t];
+      const tw = Math.max(6, Math.round(tier.w * scale));
+      const th = Math.max(6, Math.round(tier.h * scale));
+      const ty = Math.round(baseY - (tier.y + tier.h) * scale);
+      targetCtx.fillStyle = t % 2 === 0 ? COLORS.pineDark : COLORS.pineMid;
+      targetCtx.fillRect(Math.round(cx - tw / 2), ty, tw, th);
+      // Snow cap on upper edge of each tier
+      targetCtx.fillStyle = COLORS.pineSnow;
+      targetCtx.fillRect(Math.round(cx - tw * 0.44), ty, Math.max(4, Math.round(tw * 0.88)), Math.max(2, Math.round(4 * scale)));
+    }
+
+    if (decorated && scale >= 0.35) {
+      const orb = Math.max(2, Math.round(4 * scale));
+      targetCtx.fillStyle = COLORS.cranberry;
+      targetCtx.fillRect(Math.round(cx - 10 * scale), Math.round(baseY - 26 * scale), orb, orb);
+      targetCtx.fillRect(Math.round(cx + 8 * scale), Math.round(baseY - 40 * scale), orb, orb);
+      targetCtx.fillStyle = COLORS.gold;
+      targetCtx.fillRect(Math.round(cx + 6 * scale), Math.round(baseY - 24 * scale), orb, orb);
+      targetCtx.fillRect(Math.round(cx - 2 * scale), Math.round(baseY - 70 * scale), orb + 1, orb + 1);
+    }
+  }
+
+  function drawVillageCottage(targetCtx, cx, baseY, w, h, hasChimney) {
+    const { COLORS } = CONFIG;
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(baseY - h);
+
+    // Walls
+    targetCtx.fillStyle = COLORS.cottageWall;
+    targetCtx.fillRect(x, y, w, h);
+
+    // Chimney
+    if (hasChimney) {
+      targetCtx.fillStyle = COLORS.woodDark;
+      targetCtx.fillRect(x + Math.round(w * 0.72), y - Math.round(h * 0.7), Math.max(4, Math.round(w * 0.14)), Math.round(h * 0.45));
+      targetCtx.fillStyle = COLORS.ivory;
+      targetCtx.fillRect(x + Math.round(w * 0.70), y - Math.round(h * 0.75), Math.max(6, Math.round(w * 0.18)), 3);
+    }
+
+    // Stepped gable roof with snow layer
+    targetCtx.fillStyle = COLORS.cottageRoof;
+    targetCtx.fillRect(x - 4, y - 6, w + 8, 8);
+    targetCtx.fillRect(x + 2, y - 13, w - 4, 8);
+    targetCtx.fillRect(x + 8, y - 19, Math.max(6, w - 16), 7);
+    targetCtx.fillStyle = COLORS.ivory;
+    targetCtx.fillRect(x - 4, y - 7, w + 8, 3);
+    targetCtx.fillRect(x + 6, y - 19, Math.max(6, w - 12), 3);
+
+    // Warm glowing windows
+    const winS = Math.max(4, Math.round(w * 0.18));
+    targetCtx.fillStyle = COLORS.windowGlow;
+    targetCtx.fillRect(x + Math.round(w * 0.18), y + Math.round(h * 0.28), winS, winS);
+    targetCtx.fillRect(x + Math.round(w * 0.64), y + Math.round(h * 0.28), winS, winS);
+    // Tiny door
+    targetCtx.fillStyle = COLORS.cranberry;
+    targetCtx.fillRect(x + Math.round(w * 0.44), y + Math.round(h * 0.54), Math.max(4, Math.round(w * 0.14)), Math.round(h * 0.46));
+  }
+
+  function paintStaticBackdrop(targetCtx) {
+    const W = CONFIG.CANVAS_WIDTH;
+    const H = CONFIG.CANVAS_HEIGHT;
+    const horizonY = CONFIG.HORIZON_Y;
+    const { COLORS } = CONFIG;
+
+    // 1. Stepped night sky gradient
+    const skyGrad = targetCtx.createLinearGradient(0, 0, 0, horizonY);
+    skyGrad.addColorStop(0, COLORS.skyTop);
+    skyGrad.addColorStop(0.55, COLORS.skyMid);
+    skyGrad.addColorStop(1, COLORS.skyBottom);
+    targetCtx.fillStyle = skyGrad;
+    targetCtx.fillRect(0, 0, W, horizonY);
+
+    // 2. Deterministic crisp pixel stars
+    const stars = [
+      [48, 32, 2], [96, 74, 3], [148, 22, 2], [192, 92, 2], [244, 44, 3],
+      [304, 18, 2], [358, 66, 2], [412, 34, 3], [468, 78, 2], [520, 26, 2],
+      [564, 58, 3], [612, 24, 2], [748, 38, 2], [772, 96, 2], [74, 128, 2],
+      [278, 108, 2], [492, 114, 2], [596, 120, 2],
+    ];
+    for (let i = 0; i < stars.length; i += 1) {
+      const [sx, sy, ss] = stars[i];
+      targetCtx.fillStyle = i % 3 === 0 ? COLORS.gold : COLORS.ivory;
+      targetCtx.fillRect(sx, sy, ss, ss);
+    }
+
+    // 3. Full pixel moon with soft halo and subtle craters
+    const mx = W - 126;
+    const my = 76;
+    targetCtx.fillStyle = COLORS.moonHalo;
+    targetCtx.fillRect(mx - 58, my - 46, 116, 92);
+    targetCtx.fillRect(mx - 46, my - 58, 92, 116);
+    targetCtx.fillStyle = COLORS.moon;
+    targetCtx.fillRect(mx - 30, my - 30, 60, 60);
+    targetCtx.fillRect(mx - 38, my - 22, 76, 44);
+    targetCtx.fillRect(mx - 22, my - 38, 44, 76);
+    targetCtx.fillStyle = "#E6D49A";
+    targetCtx.fillRect(mx - 16, my - 10, 10, 8);
+    targetCtx.fillRect(mx + 8, my + 8, 12, 8);
+    targetCtx.fillRect(mx + 6, my - 18, 6, 6);
+
+    // 4. Layered distant mountains with crisp snow caps
+    targetCtx.fillStyle = COLORS.mountainBack;
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, horizonY);
+    targetCtx.lineTo(118, horizonY - 104);
+    targetCtx.lineTo(256, horizonY - 30);
+    targetCtx.lineTo(400, horizonY - 128);
+    targetCtx.lineTo(548, horizonY - 40);
+    targetCtx.lineTo(688, horizonY - 102);
+    targetCtx.lineTo(W, horizonY - 22);
+    targetCtx.lineTo(W, horizonY);
+    targetCtx.closePath();
+    targetCtx.fill();
+
+    // Mid-ground snow-tipped ridge
+    targetCtx.fillStyle = COLORS.mountainFront;
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, horizonY);
+    targetCtx.lineTo(78, horizonY - 62);
+    targetCtx.lineTo(188, horizonY - 22);
+    targetCtx.lineTo(316, horizonY - 68);
+    targetCtx.lineTo(484, horizonY - 56);
+    targetCtx.lineTo(618, horizonY - 78);
+    targetCtx.lineTo(754, horizonY - 28);
+    targetCtx.lineTo(W, horizonY - 48);
+    targetCtx.lineTo(W, horizonY);
+    targetCtx.closePath();
+    targetCtx.fill();
+
+    // Crisp pixel snow caps on highest peaks
+    targetCtx.fillStyle = COLORS.ivory;
+    targetCtx.fillRect(108, horizonY - 104, 20, 8);
+    targetCtx.fillRect(388, horizonY - 128, 24, 10);
+    targetCtx.fillRect(676, horizonY - 102, 22, 8);
+
+    // 5. Horizon Silent Village cottages & distant pine forest
+    drawVillageCottage(targetCtx, 92, horizonY + 2, 52, 26, true);
+    drawVillageCottage(targetCtx, 170, horizonY + 2, 42, 22, false);
+    drawVillageCottage(targetCtx, 636, horizonY + 2, 54, 28, true);
+    drawVillageCottage(targetCtx, 718, horizonY + 2, 44, 22, false);
+
+    const horizonTrees = [24, 52, 134, 220, 262, 538, 578, 676, 764];
+    for (let i = 0; i < horizonTrees.length; i += 1) {
+      drawPixelPine(targetCtx, horizonTrees[i], horizonY + 2, 0.36 + (i % 3) * 0.08, i % 2 === 0);
+    }
+
+    // 6. Snow plain with subtle contour drift bands
+    targetCtx.fillStyle = COLORS.snowGround;
+    targetCtx.fillRect(0, horizonY, W, H - horizonY);
+    targetCtx.fillStyle = COLORS.snowShade;
+    targetCtx.fillRect(0, horizonY + 46, W, 16);
+    targetCtx.fillRect(0, horizonY + 138, W, 22);
+    targetCtx.fillRect(0, horizonY + 250, W, 30);
+  }
+
+  function buildStaticBackdropCache() {
+    backdropCache = null;
+    if (typeof document.createElement !== "function") return false;
+    const offscreen = document.createElement("canvas");
+    if (!offscreen || typeof offscreen.getContext !== "function") return false;
+    offscreen.width = CONFIG.CANVAS_WIDTH;
+    offscreen.height = CONFIG.CANVAS_HEIGHT;
+    const offCtx = offscreen.getContext("2d");
+    if (!offCtx) return false;
+    offCtx.imageSmoothingEnabled = false;
+    paintStaticBackdrop(offCtx);
+    backdropCache = offscreen;
+    return true;
+  }
+
+  function drawRoadsideProps() {
+    const count = CONFIG.SIDE_PROP_PAIRS;
+    const scrollPhase = (state.run.distance / CONFIG.METERS_PER_Z_UNIT) * 0.42;
+    const props = [];
+
+    for (let i = 0; i < count; i += 1) {
+      const z = ((i / count) + scrollPhase) % 1;
+      if (z < 0.06 || z > 1.06) continue;
+      props.push({ z, side: -1, index: i });
+      props.push({ z, side: 1, index: i });
+    }
+    props.sort((a, b) => a.z - b.z);
+
+    for (let i = 0; i < props.length; i += 1) {
+      const p = props[i];
+      const lanePos = p.side < 0 ? -0.78 : 2.78;
+      const proj = project(lanePos, p.z);
+      if (p.index % 3 === 0) {
+        // Festive candy-cane bollard with warm lantern glow
+        const h = Math.max(8, Math.round(48 * proj.scale));
+        const w = Math.max(4, Math.round(10 * proj.scale));
+        const bx = Math.round(proj.x);
+        const by = Math.round(proj.y);
+        ctx.fillStyle = CONFIG.COLORS.ivory;
+        ctx.fillRect(bx - Math.round(w / 2), by - h, w, h);
+        ctx.fillStyle = CONFIG.COLORS.cranberry;
+        ctx.fillRect(bx - Math.round(w / 2), by - Math.round(h * 0.72), w, Math.max(2, Math.round(h * 0.18)));
+        ctx.fillRect(bx - Math.round(w / 2), by - Math.round(h * 0.34), w, Math.max(2, Math.round(h * 0.18)));
+        ctx.fillStyle = CONFIG.COLORS.windowGlow;
+        const bulb = Math.max(4, Math.round(12 * proj.scale));
+        ctx.fillRect(bx - Math.round(bulb / 2), by - h - bulb + 2, bulb, bulb);
+      } else {
+        drawPixelPine(ctx, proj.x, proj.y, Math.max(0.28, proj.scale * 1.15), p.index % 2 === 1);
+      }
+    }
+  }
+
   function drawObstacle(obs) {
     const pos = project(obs.lane, obs.z);
     const x = Math.round(pos.x);
     const y = Math.round(pos.y);
-    const w = Math.max(12, Math.round(86 * pos.scale));
-    const h = Math.max(10, Math.round(62 * pos.scale));
+    const w = Math.max(12, Math.round(88 * pos.scale));
+    const h = Math.max(10, Math.round(64 * pos.scale));
     const { COLORS } = CONFIG;
 
-    // Ground shadow
-    ctx.fillStyle = "rgba(13, 28, 43, 0.25)";
-    ctx.fillRect(x - Math.round(w * 0.54), y - 2, Math.round(w * 1.08), Math.max(4, Math.round(h * 0.2)));
+    // Grounded hazard shadow (heavier contrast than floating peppermint)
+    ctx.fillStyle = "rgba(13, 28, 43, 0.36)";
+    ctx.fillRect(x - Math.round(w * 0.56), y - 2, Math.round(w * 1.12), Math.max(4, Math.round(h * 0.22)));
 
     if (obs.type === "ice-barrier") {
-      // Faceted crystalline ice block
+      // Faceted crystalline barrier with dark outline & bright edge glints
+      ctx.fillStyle = COLORS.midnight;
+      ctx.fillRect(x - Math.round(w / 2) - 2, y - h - 2, w + 4, h + 4);
       ctx.fillStyle = COLORS.iceEdge;
       ctx.fillRect(x - Math.round(w / 2), y - h, w, h);
       ctx.fillStyle = COLORS.iceMain;
       ctx.fillRect(x - Math.round(w / 2) + 3, y - h + 3, Math.max(4, w - 6), Math.max(4, h - 6));
       ctx.fillStyle = COLORS.iceHighlight;
-      ctx.fillRect(x - Math.round(w / 2) + 5, y - h + 5, Math.max(3, Math.round(w * 0.28)), Math.max(3, Math.round(h * 0.55)));
+      ctx.fillRect(x - Math.round(w / 2) + 5, y - h + 5, Math.max(3, Math.round(w * 0.26)), Math.max(3, Math.round(h * 0.6)));
+      ctx.fillRect(x + Math.round(w * 0.14), y - h + 7, Math.max(2, Math.round(w * 0.12)), Math.max(3, Math.round(h * 0.35)));
     } else if (obs.type === "wooden-crate") {
-      // Wooden crate with dark cross-brace and snow cap
+      // Heavy timber crate with outline, cross-brace, brass nails & snow cap
+      ctx.fillStyle = COLORS.midnight;
+      ctx.fillRect(x - Math.round(w / 2) - 2, y - h - 2, w + 4, h + 4);
       ctx.fillStyle = COLORS.woodDark;
       ctx.fillRect(x - Math.round(w / 2), y - h, w, h);
       ctx.fillStyle = COLORS.woodMain;
@@ -726,44 +1025,129 @@
       ctx.fillStyle = COLORS.woodSnow;
       ctx.fillRect(x - Math.round(w / 2), y - h, w, Math.max(3, Math.round(h * 0.16)));
     } else {
-      // Wrapped gift hazard (cranberry box + gold ribbon + bow)
+      // Bold wrapped gift hazard (dark outline + cranberry wrap + gold bow)
+      ctx.fillStyle = COLORS.midnight;
+      ctx.fillRect(x - Math.round(w / 2) - 2, y - h - 2, w + 4, h + 4);
       ctx.fillStyle = COLORS.giftShadow;
       ctx.fillRect(x - Math.round(w / 2), y - h, w, h);
       ctx.fillStyle = COLORS.giftMain;
-      ctx.fillRect(x - Math.round(w / 2) + 2, y - h + 2, Math.max(4, w - 4), Math.max(4, h - 4));
+      ctx.fillRect(x - Math.round(w / 2) + 3, y - h + 3, Math.max(4, w - 6), Math.max(4, h - 6));
       ctx.fillStyle = COLORS.giftRibbon;
       const rw = Math.max(4, Math.round(w * 0.2));
       const rh = Math.max(4, Math.round(h * 0.2));
       ctx.fillRect(x - Math.round(rw / 2), y - h, rw, h);
       ctx.fillRect(x - Math.round(w / 2), y - Math.round(h * 0.56), w, rh);
-      ctx.fillRect(x - rw, y - h - Math.max(3, Math.round(h * 0.16)), rw * 2, Math.max(3, Math.round(h * 0.16)));
+      ctx.fillRect(x - rw, y - h - Math.max(3, Math.round(h * 0.18)), rw * 2, Math.max(3, Math.round(h * 0.18)));
     }
   }
 
   function drawCollectible(item) {
     const pos = project(item.lane, item.z);
     const x = Math.round(pos.x);
-    const bob = Math.sin(state.timing.elapsedSeconds * 7 + item.id) * 4 * pos.scale;
-    const y = Math.round(pos.y - 26 * pos.scale + bob);
-    const r = Math.max(5, Math.round(20 * pos.scale));
+    const bob = state.reducedMotion ? 0 : Math.sin(state.timing.elapsedSeconds * 7 + item.id) * 5 * pos.scale;
+    const y = Math.round(pos.y - 30 * pos.scale + bob);
+    const r = Math.max(5, Math.round(21 * pos.scale));
     const { COLORS } = CONFIG;
 
-    // Ground shadow
-    ctx.fillStyle = "rgba(13, 28, 43, 0.2)";
-    ctx.fillRect(x - Math.round(r * 0.7), Math.round(pos.y) - 2, Math.round(r * 1.4), Math.max(3, Math.round(6 * pos.scale)));
+    // Small soft shadow underneath hovering candy
+    ctx.fillStyle = "rgba(13, 28, 43, 0.18)";
+    ctx.fillRect(x - Math.round(r * 0.65), Math.round(pos.y) - 2, Math.round(r * 1.3), Math.max(3, Math.round(5 * pos.scale)));
 
-    // Peppermint disc (cranberry outer + ivory cross-swirl + gold glint)
-    ctx.fillStyle = COLORS.cranberry;
+    // Pulsing golden halo — makes collectible unmistakably distinct from hazards
+    const halo = Math.round(r * (state.reducedMotion ? 1.25 : 1.22 + Math.sin(state.timing.elapsedSeconds * 8 + item.id) * 0.1));
+    ctx.fillStyle = "rgba(217, 182, 117, 0.34)";
+    ctx.fillRect(x - halo, y - Math.round(halo * 0.8), halo * 2, Math.round(halo * 1.6));
+
+    // Crisp ivory peppermint disc with cranberry swirl cross
+    ctx.fillStyle = COLORS.ivory;
     ctx.fillRect(x - r, y - Math.round(r * 0.7), r * 2, Math.round(r * 1.4));
     ctx.fillRect(x - Math.round(r * 0.7), y - r, Math.round(r * 1.4), r * 2);
 
-    ctx.fillStyle = COLORS.ivory;
-    const inner = Math.max(2, Math.round(r * 0.42));
-    ctx.fillRect(x - inner, y - Math.round(r * 0.85), inner * 2, Math.round(r * 1.7));
-    ctx.fillRect(x - Math.round(r * 0.85), y - inner, Math.round(r * 1.7), inner * 2);
+    ctx.fillStyle = COLORS.cranberry;
+    const bar = Math.max(2, Math.round(r * 0.42));
+    ctx.fillRect(x - bar, y - Math.round(r * 0.88), bar * 2, Math.round(r * 1.76));
+    ctx.fillRect(x - Math.round(r * 0.88), y - bar, Math.round(r * 1.76), bar * 2);
 
     ctx.fillStyle = COLORS.gold;
-    ctx.fillRect(x - Math.round(r * 0.28), y - Math.round(r * 0.28), Math.max(2, Math.round(r * 0.56)), Math.max(2, Math.round(r * 0.56)));
+    ctx.fillRect(x - Math.round(r * 0.3), y - Math.round(r * 0.3), Math.max(2, Math.round(r * 0.6)), Math.max(2, Math.round(r * 0.6)));
+  }
+
+  function drawSantasSleigh(sleighX, sleighY) {
+    const { COLORS } = CONFIG;
+    const bob = state.reducedMotion ? 0 : Math.sin(state.timing.elapsedSeconds * 9) * 2;
+    const hitFlash = state.player.hitFlashTimer > 0;
+
+    // Ground shadow stays anchored on the snow
+    ctx.fillStyle = "rgba(13, 28, 43, 0.34)";
+    ctx.fillRect(sleighX - 48, sleighY + 26, 96, 12);
+
+    ctx.save();
+    ctx.translate(sleighX, Math.round(sleighY + 4 + bob));
+    ctx.rotate(state.player.tilt);
+
+    // Curved golden sleigh runners
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(-46, 16, 92, 6);
+    ctx.fillRect(-46, 10, 6, 8);
+    ctx.fillRect(40, 10, 6, 8);
+    ctx.fillRect(-30, 10, 6, 8);
+    ctx.fillRect(24, 10, 6, 8);
+
+    // Main cranberry sleigh hull with gold trim
+    ctx.fillStyle = COLORS.midnight;
+    ctx.fillRect(-42, -16, 84, 30);
+    ctx.fillStyle = hitFlash ? COLORS.ivory : COLORS.cranberry;
+    ctx.fillRect(-39, -13, 78, 24);
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(-39, -13, 78, 5);
+    ctx.fillRect(-39, 7, 78, 4);
+
+    // Wrapped gifts stacked in the back of the sleigh
+    ctx.fillStyle = COLORS.evergreen;
+    ctx.fillRect(-34, -29, 20, 16);
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(-26, -29, 4, 16);
+    ctx.fillStyle = COLORS.ivory;
+    ctx.fillRect(-14, -25, 16, 12);
+    ctx.fillStyle = COLORS.cranberry;
+    ctx.fillRect(-8, -25, 4, 12);
+
+    // Santa silhouette (red coat, white trim, beard, hat & fluttering scarf)
+    ctx.fillStyle = hitFlash ? COLORS.ivory : COLORS.cranberry;
+    ctx.fillRect(4, -33, 24, 20);
+    ctx.fillStyle = COLORS.ivory;
+    ctx.fillRect(4, -33, 24, 4);
+    ctx.fillStyle = "#F5CFA8";
+    ctx.fillRect(8, -45, 16, 12);
+    ctx.fillStyle = COLORS.ivory;
+    ctx.fillRect(6, -37, 20, 6);
+    ctx.fillStyle = COLORS.cranberry;
+    ctx.fillRect(8, -53, 16, 8);
+    ctx.fillRect(4, -55, 8, 5);
+    ctx.fillStyle = COLORS.ivory;
+    ctx.fillRect(0, -56, 6, 6); // Hat pom-pom
+    // Scarf fluttering subtly left/right opposite tilt
+    const scarfShift = state.reducedMotion ? 0 : Math.round(Math.sin(state.timing.elapsedSeconds * 14) * 3);
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(24, -28 + scarfShift, 12, 5);
+
+    ctx.restore();
+  }
+
+  function drawBursts() {
+    const list = state.entities.bursts;
+    for (let i = 0; i < list.length; i += 1) {
+      const b = list[i];
+      const pos = project(b.lane, b.z);
+      const t = b.age / b.maxAge;
+      const x = Math.round(pos.x + b.dx * b.age);
+      const y = Math.round(pos.y - 24 + b.dy * b.age + 95 * b.age * b.age);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.fillStyle = b.color;
+      ctx.fillRect(x, y, b.size, b.size);
+      ctx.restore();
+    }
   }
 
   function drawPopups() {
@@ -794,38 +1178,33 @@
     const horizonY = CONFIG.HORIZON_Y;
     const { COLORS } = CONFIG;
 
-    // Sky
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-    skyGrad.addColorStop(0, COLORS.skyTop);
-    skyGrad.addColorStop(1, COLORS.skyBottom);
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, horizonY);
+    // Optional subtle camera shake on collision (disabled for reduced motion)
+    let shakeX = 0;
+    let shakeY = 0;
+    if (!state.reducedMotion && state.player.shakeTimer > 0) {
+      const mag = (state.player.shakeTimer / CONFIG.SHAKE_SECONDS) * CONFIG.SHAKE_MAX_PX;
+      shakeX = Math.round(Math.sin(state.timing.elapsedSeconds * 95) * mag);
+      shakeY = Math.round(Math.cos(state.timing.elapsedSeconds * 73) * mag * 0.6);
+    }
 
-    // Pixel full moon
-    ctx.fillStyle = COLORS.moon;
-    ctx.fillRect(W - 154, 48, 56, 56);
-    ctx.fillRect(W - 162, 56, 72, 40);
-    ctx.fillRect(W - 146, 40, 40, 72);
+    ctx.save();
+    if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
 
-    // Distant mountain silhouette
-    ctx.fillStyle = COLORS.mountainBack;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    ctx.lineTo(140, horizonY - 96);
-    ctx.lineTo(290, horizonY - 26);
-    ctx.lineTo(440, horizonY - 122);
-    ctx.lineTo(610, horizonY - 34);
-    ctx.lineTo(740, horizonY - 88);
-    ctx.lineTo(W, horizonY - 16);
-    ctx.lineTo(W, horizonY);
-    ctx.closePath();
-    ctx.fill();
+    // 1. Cached static Silent Village backdrop (1 blit per frame when supported)
+    if (backdropCache && typeof ctx.drawImage === "function") {
+      ctx.drawImage(backdropCache, 0, 0);
+    } else {
+      paintStaticBackdrop(ctx);
+    }
 
-    // Snow ground
-    ctx.fillStyle = COLORS.snowGround;
-    ctx.fillRect(0, horizonY, W, H - horizonY);
+    // 2. Subtle twinkle sparkles in the sky (respects reduced motion)
+    if (!state.reducedMotion && Math.floor(state.timing.elapsedSeconds * 3) % 2 === 0) {
+      ctx.fillStyle = COLORS.gold;
+      ctx.fillRect(190, 90, 4, 4);
+      ctx.fillRect(562, 56, 4, 4);
+    }
 
-    // Three-lane track from logical projection
+    // 3. Three-lane snowy trail
     const topLeftX = W / 2 - CONFIG.TRACK_TOP_HALF_W;
     const topRightX = W / 2 + CONFIG.TRACK_TOP_HALF_W;
     const botLeftX = W / 2 - CONFIG.TRACK_BOTTOM_HALF_W;
@@ -840,6 +1219,16 @@
     ctx.closePath();
     ctx.fill();
 
+    // Subtle brighter center lane strip for immediate lane readability
+    ctx.fillStyle = COLORS.trackCenter;
+    ctx.beginPath();
+    ctx.moveTo(topLeftX + (topRightX - topLeftX) / 3, horizonY);
+    ctx.lineTo(topLeftX + ((topRightX - topLeftX) * 2) / 3, horizonY);
+    ctx.lineTo(botLeftX + ((botRightX - botLeftX) * 2) / 3, H);
+    ctx.lineTo(botLeftX + (botRightX - botLeftX) / 3, H);
+    ctx.closePath();
+    ctx.fill();
+
     // Golden track rails
     ctx.strokeStyle = COLORS.trackEdge;
     ctx.lineWidth = 4;
@@ -850,11 +1239,11 @@
     ctx.lineTo(botRightX, H);
     ctx.stroke();
 
-    // Lane dividers
+    // Animated lane dividers matching distance scroll
     ctx.strokeStyle = COLORS.laneDash;
     ctx.lineWidth = 3;
     ctx.setLineDash([16, 14]);
-    ctx.lineDashOffset = -(state.timing.elapsedSeconds * 160) % 30;
+    ctx.lineDashOffset = -(state.run.distance * 10) % 30;
     for (let edge = 1; edge < CONFIG.LANE_COUNT; edge += 1) {
       const ratio = edge / CONFIG.LANE_COUNT;
       ctx.beginPath();
@@ -864,7 +1253,10 @@
     }
     ctx.setLineDash([]);
 
-    // Draw active obstacles and peppermint collectibles back-to-front (far z -> near z)
+    // 4. Scrolling roadside decorated pines & festive bollards
+    drawRoadsideProps();
+
+    // 5. Depth-sorted obstacles & peppermint collectibles (back -> front)
     const drawItems = [];
     for (let i = 0; i < state.entities.obstacles.length; i += 1) {
       const obs = state.entities.obstacles[i];
@@ -880,45 +1272,29 @@
       else drawCollectible(drawItems[i].ref);
     }
 
-    // Placeholder sleigh marker at projected logical player position with tilt
+    // 6. Hero Santa's Sleigh sprite (blinks gently during immunity)
     const playerPos = project(state.player.visualLane, CONFIG.PLAYER_Z);
     const sleighX = Math.round(playerPos.x);
     const sleighY = Math.round(playerPos.y);
-
-    // Subtle blink while damage immunity is active
     const isBlinkHidden =
-      state.player.invulnTimer > 0 && Math.floor(state.player.invulnTimer * 16) % 2 === 0;
-
+      !state.reducedMotion &&
+      state.player.invulnTimer > 0 &&
+      Math.floor(state.player.invulnTimer * 16) % 2 === 0;
     if (!isBlinkHidden) {
-      // Flat shadow on snow
-      ctx.fillStyle = "rgba(13, 28, 43, 0.28)";
-      ctx.fillRect(sleighX - 42, sleighY + 26, 84, 12);
-
-      // Sleigh body with subtle roll tilt during lane transitions
-      ctx.save();
-      ctx.translate(sleighX, sleighY + 4);
-      ctx.rotate(state.player.tilt);
-      ctx.fillStyle = COLORS.gold;
-      ctx.fillRect(-40, 14, 80, 8);
-      ctx.fillStyle = state.player.hitFlashTimer > 0 ? COLORS.ivory : COLORS.cranberry;
-      ctx.fillRect(-36, -16, 72, 30);
-      ctx.fillStyle = COLORS.gold;
-      ctx.fillRect(-36, -16, 72, 5);
-      ctx.fillStyle = COLORS.ivory;
-      ctx.fillRect(-18, -30, 36, 14);
-      ctx.restore();
+      drawSantasSleigh(sleighX, sleighY);
     }
 
-    // Pixel snow particles
+    // 7. Burst sparks, pixel snowfall & floating combo popups
+    drawBursts();
     ctx.fillStyle = COLORS.ivory;
     const flakes = state.entities.snowflakes;
     for (let i = 0; i < flakes.length; i += 1) {
       const flake = flakes[i];
       ctx.fillRect(Math.round(flake.x), Math.round(flake.y), flake.size, flake.size);
     }
-
-    // Floating candy score popups
     drawPopups();
+
+    ctx.restore();
   }
 
   // --------------------------------------------------------------------------
@@ -970,6 +1346,9 @@
     if (state.player.hitFlashTimer > 0) {
       state.player.hitFlashTimer = Math.max(0, state.player.hitFlashTimer - stepDt);
     }
+    if (state.player.shakeTimer > 0) {
+      state.player.shakeTimer = Math.max(0, state.player.shakeTimer - stepDt);
+    }
 
     updatePlayerMotion(stepDt);
     updateCollectibles(stepDt);
@@ -978,8 +1357,9 @@
       return; // Stop all remaining simulation work after final-life game over
     }
 
+    updateBursts(stepDt);
     updatePopups(stepDt);
-    updateSnow(stepDt);
+    updateSnow(state.reducedMotion ? stepDt * 0.45 : stepDt);
   }
 
   function tick(timestamp) {
@@ -1071,12 +1451,14 @@
     state.player.tilt = 0;
     state.player.invulnTimer = 0;
     state.player.hitFlashTimer = 0;
+    state.player.shakeTimer = 0;
 
     state.entities.nextObstacleId = 1;
     state.entities.nextCollectibleId = 1;
     state.entities.obstacles = [];
     state.entities.collectibles = [];
     state.entities.particles = [];
+    state.entities.bursts = [];
 
     state.spawner.timer = CONFIG.GRACE_SECONDS;
     state.spawner.graceCandyTimer = 0.45;
@@ -1376,7 +1758,9 @@
     state.initialized = true;
 
     cacheAndValidateDom();
+    state.reducedMotion = detectReducedMotion();
     initCanvas();
+    buildStaticBackdropCache();
     initSnowflakes();
     bindEvents();
     updateHud();
@@ -1405,6 +1789,9 @@
       elapsedSeconds: state.timing.elapsedSeconds,
       obstacleCount: state.entities.obstacles.length,
       collectibleCount: state.entities.collectibles.length,
+      burstCount: state.entities.bursts.length,
+      reducedMotion: state.reducedMotion,
+      hasBackdropCache: Boolean(backdropCache),
       obstacles: state.entities.obstacles.map((o) => ({
         id: o.id,
         type: o.type,
