@@ -2422,8 +2422,7 @@
   const byId = (id) => document.getElementById(id);
 
   function safeScore(value) {
-    const n = Number(value);
-    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
 
   function validRunPayload(value) {
