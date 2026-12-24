@@ -252,3 +252,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
 @media (prefers-reduced-motion: reduce) {
   .world-card-face { transition: none; }
 }
+
+/* Keep the selected badge visible on the final card too. */
+.world-choice:checked ~ .world-selected { display: block; }
