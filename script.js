@@ -59,6 +59,8 @@
     HIGH_SCORE_KEY: "noel-high-scores-v1",
     PERSONAL_BEST_KEY: "noel-personal-best-v1",
     LEADERBOARD_LIMIT: 10,
+    GHOST_KEY: "noel-ghost-best-v1",
+    GHOST_SAMPLE_SECONDS: 0.1,
 
     // Bounded snow particles for minimal stage backdrop
     SNOW_COUNT: 36,
@@ -127,6 +129,9 @@
     "save-score-status",
     "leaderboard-list",
     "leaderboard-empty",
+    "challenge-code", "apply-challenge-button", "challenge-status",
+    "create-challenge-button", "challenge-share-code", "postcard-button",
+    "social-share-status", "challenge-result",
   ]);
 
   // --------------------------------------------------------------------------
@@ -188,6 +193,14 @@
       mode: "solo_rush",
       scoreSaved: false,
       powerups: { shield: 0, magnet: 0, boost: 0 },
+      ghostSamples: [],
+      ghostSampleTimer: 0,
+      challengeTarget: 0,
+    },
+    social: {
+      challengeTarget: 0,
+      challengeMode: "solo_rush",
+      bestGhost: null,
     },
   };
 
@@ -367,6 +380,92 @@
     }
   }
 
+  function readBestGhost() {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(CONFIG.GHOST_KEY) || "null");
+      if (!saved || !Array.isArray(saved.samples) || !Number.isFinite(Number(saved.score))) return null;
+      return { score: Math.max(0, Math.floor(Number(saved.score))), mode: saved.mode === "time_attack" ? "time_attack" : "solo_rush", samples: saved.samples.slice(0, 1800).map((lane) => Math.max(0, Math.min(2, Math.floor(Number(lane) || 0)))) };
+    } catch (error) { return null; }
+  }
+
+  function saveBestGhost() {
+    if (!state.run.ghostSamples.length) return;
+    const current = readBestGhost();
+    if (current && current.score >= Math.floor(state.run.score)) return;
+    try {
+      const ghost = { score: Math.floor(state.run.score), mode: state.run.mode, samples: state.run.ghostSamples.slice(0, 1800) };
+      window.localStorage.setItem(CONFIG.GHOST_KEY, JSON.stringify(ghost));
+      state.social.bestGhost = ghost;
+    } catch (error) { /* Ghost replay is an optional local enhancement. */ }
+  }
+
+  function recordGhostSample(stepDt) {
+    state.run.ghostSampleTimer += stepDt;
+    if (state.run.ghostSampleTimer >= CONFIG.GHOST_SAMPLE_SECONDS) {
+      state.run.ghostSampleTimer %= CONFIG.GHOST_SAMPLE_SECONDS;
+      if (state.run.ghostSamples.length < 1800) state.run.ghostSamples.push(state.player.laneIndex);
+    }
+  }
+
+  function challengeChecksum(mode, score) {
+    return ((Math.floor(score) + (mode === "time_attack" ? 19 : 7)) % 1296).toString(36).toUpperCase().padStart(2, "0");
+  }
+
+  function makeChallengeCode(score, mode) {
+    const safeScore = Math.max(0, Math.floor(Number(score) || 0));
+    const modeCode = mode === "time_attack" ? "T" : "S";
+    return "NOEL-" + modeCode + "-" + safeScore.toString(36).toUpperCase() + "-" + challengeChecksum(mode, safeScore);
+  }
+
+  function parseChallengeCode(raw) {
+    const code = String(raw || "").trim().toUpperCase();
+    const match = /^NOEL-([ST])-([0-9A-Z]{1,8})-([0-9A-Z]{2})$/.exec(code);
+    if (!match) return null;
+    const score = parseInt(match[2], 36);
+    const mode = match[1] === "T" ? "time_attack" : "solo_rush";
+    if (!Number.isSafeInteger(score) || score < 1 || challengeChecksum(mode, score) !== match[3]) return null;
+    return { score, mode };
+  }
+
+  async function copySocialText(value, statusElement) {
+    if (!statusElement) return;
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(value);
+      statusElement.textContent = "COPIED — READY TO SHARE!";
+    } catch (error) {
+      statusElement.textContent = "CLIPBOARD UNAVAILABLE. SELECT AND COPY THE TEXT ABOVE.";
+    }
+  }
+
+  function applyChallenge() {
+    const parsed = parseChallengeCode(dom["challenge-code"] ? dom["challenge-code"].value : "");
+    if (!parsed) {
+      if (dom["challenge-status"]) dom["challenge-status"].textContent = "THAT CODE IS INVALID. CHECK IT AND TRY AGAIN.";
+      state.social.challengeTarget = 0;
+      return;
+    }
+    state.social.challengeTarget = parsed.score;
+    state.social.challengeMode = parsed.mode;
+    const modeInput = document.querySelector('input[name="game-mode"][value="' + parsed.mode + '"]');
+    if (modeInput) modeInput.checked = true;
+    if (dom["challenge-status"]) dom["challenge-status"].textContent = "CHALLENGE LOADED — BEAT " + formatScore(parsed.score) + " IN " + (parsed.mode === "time_attack" ? "TIME ATTACK" : "SOLO RUSH") + ".";
+  }
+
+  function createChallenge() {
+    const code = makeChallengeCode(state.run.score, state.run.mode);
+    if (dom["challenge-share-code"]) dom["challenge-share-code"].textContent = code;
+    copySocialText(code, dom["social-share-status"]);
+  }
+
+  function copyScorePostcard() {
+    const name = dom["player-name"] ? String(dom["player-name"].value || "PLAYER 1").trim().slice(0, 12) : "PLAYER 1";
+    const mode = state.run.mode === "time_attack" ? "TIME ATTACK" : "SOLO RUSH";
+    const postcard = "✦ NOËL — CHRISTMAS RUSH ✦\\n" + name.toUpperCase() + " scored " + formatScore(state.run.score) + " in " + mode + ".\\nCan you beat my run? " + makeChallengeCode(state.run.score, state.run.mode) + "\\n#NoelChristmasRush #TeamSynarchy";
+    if (dom["social-share-status"]) dom["social-share-status"].textContent = postcard;
+    copySocialText(postcard, dom["social-share-status"]);
+  }
+
   function generateRunId() {
     state.run.counter += 1;
     return "run-" + Date.now() + "-" + state.run.counter;
@@ -386,7 +485,10 @@
       ? Math.max(0, Math.ceil(CONFIG.TIME_ATTACK_SECONDS - state.timing.elapsedSeconds))
       : Math.floor(state.timing.elapsedSeconds);
     if (dom["time-value"]) dom["time-value"].textContent = String(timeValue).padStart(2, "0");
-    if (dom["mode-label"]) dom["mode-label"].textContent = state.run.mode === "time_attack" ? "TIME ATTACK · 60 SECONDS" : "SOLO RUSH · ENDLESS";
+    if (dom["mode-label"]) {
+      const baseLabel = state.run.mode === "time_attack" ? "TIME ATTACK · 60 SECONDS" : "SOLO RUSH · ENDLESS";
+      dom["mode-label"].textContent = baseLabel + (state.run.challengeTarget > 0 ? " · TARGET " + formatScore(state.run.challengeTarget) : "");
+    }
     if (dom["final-score-value"]) dom["final-score-value"].textContent = formatScore(state.run.score);
   }
 
@@ -717,6 +819,21 @@
     }
 
     // Player marker at projected logical position with tilt
+    const ghost = state.social.bestGhost;
+    if (ghost && ghost.mode === state.run.mode && ghost.samples.length) {
+      const ghostIndex = Math.floor(state.timing.elapsedSeconds / CONFIG.GHOST_SAMPLE_SECONDS);
+      if (ghostIndex < ghost.samples.length) {
+        const ghostPos = project(ghost.samples[ghostIndex], CONFIG.PLAYER_Z);
+        ctx.save();
+        ctx.globalAlpha = 0.34;
+        ctx.fillStyle = "#5EC9D4";
+        ctx.fillRect(Math.round(ghostPos.x) - 29, Math.round(ghostPos.y) - 12, 58, 25);
+        ctx.fillStyle = "#F5EDD9";
+        ctx.fillRect(Math.round(ghostPos.x) - 12, Math.round(ghostPos.y) - 25, 24, 13);
+        ctx.restore();
+      }
+    }
+
     const playerPos = project(state.player.visualLane, CONFIG.PLAYER_Z);
     const sleighX = Math.round(playerPos.x);
     const sleighY = Math.round(playerPos.y);
@@ -881,6 +998,7 @@
   function updateFixed(stepDt) {
     state.timing.elapsedSeconds += stepDt;
     state.timing.stepCount += 1;
+    recordGhostSample(stepDt);
     updatePlayerMotion(stepDt);
     updateSnow(stepDt);
     updateGameplayEntities(stepDt);
@@ -960,6 +1078,12 @@
     state.run.activeRunId = generateRunId();
     state.run.gameOverDispatched = false;
     state.run.scoreSaved = false;
+    state.run.ghostSamples = [];
+    state.run.ghostSampleTimer = 0;
+    state.run.challengeTarget = state.social.challengeTarget;
+    if (dom["challenge-share-code"]) dom["challenge-share-code"].textContent = "";
+    if (dom["social-share-status"]) dom["social-share-status"].textContent = "";
+    if (dom["challenge-result"]) dom["challenge-result"].textContent = "";
     if (dom["save-score-button"]) dom["save-score-button"].disabled = false;
     if (dom["save-score-status"]) dom["save-score-status"].textContent = "";
     state.run.score = 0;
@@ -1060,6 +1184,14 @@
     transitionTo(GAME_STATES.GAME_OVER);
 
     persistPersonalBest();
+    saveBestGhost();
+    if (dom["challenge-result"]) {
+      if (state.run.challengeTarget > 0) {
+        dom["challenge-result"].textContent = state.run.score > state.run.challengeTarget ? "CHALLENGE WON! YOU BEAT THE TARGET." : "CHALLENGE COMPLETE — TARGET WAS " + formatScore(state.run.challengeTarget) + ".";
+      } else {
+        dom["challenge-result"].textContent = "LOAD A FRIEND'S CODE TO START A SCORE CHALLENGE.";
+      }
+    }
     updateHud();
 
     // Emit exactly once per completed run on document with bubbles: true
@@ -1259,6 +1391,9 @@
     if (dom["save-score-button"]) {
       dom["save-score-button"].addEventListener("click", saveCurrentScore);
     }
+    if (dom["apply-challenge-button"]) dom["apply-challenge-button"].addEventListener("click", applyChallenge);
+    if (dom["create-challenge-button"]) dom["create-challenge-button"].addEventListener("click", createChallenge);
+    if (dom["postcard-button"]) dom["postcard-button"].addEventListener("click", copyScorePostcard);
     if (dom["leaderboard-back-button"]) {
       dom["leaderboard-back-button"].addEventListener("click", returnToHome);
     }
@@ -1282,6 +1417,7 @@
     initCanvas();
     initSnowflakes();
     state.run.bestScore = readPersonalBest();
+    state.social.bestGhost = readBestGhost();
     bindEvents();
     renderLeaderboard();
     updateHud();
