@@ -331,6 +331,7 @@
     "arcade-score-entry",
     "pause-button",
     "resume-button",
+    "pause-home-button",
     "restart-button",
     "home-button",
     "leaderboard-button",
@@ -2510,6 +2511,7 @@
     if (dom["play-button"]) dom["play-button"].addEventListener("click", startGame);
     if (dom["pause-button"]) dom["pause-button"].addEventListener("click", pauseGame);
     if (dom["resume-button"]) dom["resume-button"].addEventListener("click", resumeGame);
+    if (dom["pause-home-button"]) dom["pause-home-button"].addEventListener("click", returnToHome);
     if (dom["restart-button"]) dom["restart-button"].addEventListener("click", restartGame);
     if (dom["home-button"]) dom["home-button"].addEventListener("click", returnToHome);
     bindDirectionalButton(dom["left-button"], moveLeft);
