@@ -131,7 +131,7 @@
     "leaderboard-empty",
     "challenge-code", "apply-challenge-button", "challenge-status",
     "create-challenge-button", "challenge-share-code", "postcard-button",
-    "social-share-status", "challenge-result",
+    "social-share-status", "challenge-result", "postcard-preview",
   ]);
 
   // --------------------------------------------------------------------------
@@ -462,7 +462,7 @@
     const name = dom["player-name"] ? String(dom["player-name"].value || "PLAYER 1").trim().slice(0, 12) : "PLAYER 1";
     const mode = state.run.mode === "time_attack" ? "TIME ATTACK" : "SOLO RUSH";
     const postcard = "✦ NOËL — CHRISTMAS RUSH ✦\\n" + name.toUpperCase() + " scored " + formatScore(state.run.score) + " in " + mode + ".\\nCan you beat my run? " + makeChallengeCode(state.run.score, state.run.mode) + "\\n#NoelChristmasRush #TeamSynarchy";
-    if (dom["social-share-status"]) dom["social-share-status"].textContent = postcard;
+    if (dom["postcard-preview"]) dom["postcard-preview"].textContent = postcard;
     copySocialText(postcard, dom["social-share-status"]);
   }
 
