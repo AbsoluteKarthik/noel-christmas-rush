@@ -334,6 +334,145 @@
     }
   }
 
+  // --------------------------------------------------------------------------
+  // 6A. THREE ROTATING CHRISTMAS WORLDS (Canvas-only pixel scenery)
+  // --------------------------------------------------------------------------
+  const WORLD_SCENES = Object.freeze([
+    { name: "SILENT VILLAGE", skyTop: "#081B25", skyBottom: "#143B3C", ridge: "#173B38", snow: "#DCE8DC", accent: "#F5E8B9" },
+    { name: "MIDNIGHT SKY", skyTop: "#080F2B", skyBottom: "#263B68", ridge: "#18264B", snow: "#D7E4F2", accent: "#E9D9A6" },
+    { name: "AURORA PEAKS", skyTop: "#071C2A", skyBottom: "#174C50", ridge: "#1C4849", snow: "#E2ECE8", accent: "#A8E6CF" },
+  ]);
+
+  function currentWorldIndex() {
+    return Math.min(2, Math.floor(state.timing.elapsedSeconds / 15));
+  }
+
+  function drawPixelPine(x, y, scale, shade) {
+    const unit = scale;
+    ctx.fillStyle = "#49372D";
+    ctx.fillRect(x - 3 * unit, y - 2 * unit, 6 * unit, 18 * unit);
+    ctx.fillStyle = shade;
+    ctx.fillRect(x - 13 * unit, y - 12 * unit, 26 * unit, 7 * unit);
+    ctx.fillRect(x - 10 * unit, y - 20 * unit, 20 * unit, 7 * unit);
+    ctx.fillRect(x - 6 * unit, y - 27 * unit, 12 * unit, 7 * unit);
+    ctx.fillStyle = "#F5EDD9";
+    ctx.fillRect(x - 10 * unit, y - 12 * unit, 20 * unit, 2 * unit);
+    ctx.fillRect(x - 7 * unit, y - 20 * unit, 14 * unit, 2 * unit);
+  }
+
+  function drawWorldBackdrop(W, horizonY, world) {
+    const scene = WORLD_SCENES[world];
+    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    sky.addColorStop(0, scene.skyTop);
+    sky.addColorStop(1, scene.skyBottom);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, horizonY);
+
+    // Pixel stars and the world moon.
+    for (let i = 0; i < 22; i += 1) {
+      const x = (i * 137 + 31) % W;
+      const y = 22 + ((i * 53) % Math.max(1, horizonY - 70));
+      ctx.fillStyle = i % 4 === 0 ? scene.accent : "#F5EDD9";
+      ctx.fillRect(x, y, i % 5 === 0 ? 4 : 2, i % 5 === 0 ? 4 : 2);
+    }
+    ctx.fillStyle = scene.accent;
+    ctx.fillRect(W - 154, 48, 56, 56);
+    ctx.fillRect(W - 162, 56, 72, 40);
+    ctx.fillRect(W - 146, 40, 40, 72);
+
+    // Layered distant ridges.
+    ctx.fillStyle = scene.ridge;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    ctx.lineTo(105, horizonY - 76);
+    ctx.lineTo(205, horizonY - 28);
+    ctx.lineTo(345, horizonY - 118);
+    ctx.lineTo(465, horizonY - 40);
+    ctx.lineTo(610, horizonY - 105);
+    ctx.lineTo(735, horizonY - 35);
+    ctx.lineTo(W, horizonY - 72);
+    ctx.lineTo(W, horizonY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = scene.snow;
+    ctx.globalAlpha = 0.28;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    ctx.lineTo(155, horizonY - 40);
+    ctx.lineTo(290, horizonY - 8);
+    ctx.lineTo(430, horizonY - 65);
+    ctx.lineTo(570, horizonY - 12);
+    ctx.lineTo(700, horizonY - 48);
+    ctx.lineTo(W, horizonY - 16);
+    ctx.lineTo(W, horizonY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    if (world === 0) {
+      // Warm windows and snow-capped cottages at the edge of the village.
+      for (const x of [54, 116, 665, 728]) {
+        const y = horizonY - 17 - (x % 3) * 3;
+        ctx.fillStyle = "#713D35";
+        ctx.fillRect(x, y - 28, 42, 28);
+        ctx.fillStyle = "#4B302B";
+        ctx.fillRect(x - 5, y - 34, 52, 8);
+        ctx.fillStyle = "#F5EDD9";
+        ctx.fillRect(x - 5, y - 36, 52, 3);
+        ctx.fillStyle = "#F6D78C";
+        ctx.fillRect(x + 8, y - 18, 7, 8);
+        ctx.fillRect(x + 27, y - 18, 7, 8);
+      }
+      drawPixelPine(28, horizonY + 2, 2, "#174B3A");
+      drawPixelPine(770, horizonY + 4, 2, "#174B3A");
+    } else if (world === 1) {
+      // Floating cloud bands and a denser starfield over the midnight route.
+      ctx.fillStyle = "#9CB5D8";
+      ctx.globalAlpha = 0.35;
+      for (const x of [90, 330, 590]) {
+        ctx.fillRect(x, 150 + (x % 3) * 9, 74, 5);
+        ctx.fillRect(x + 13, 143 + (x % 3) * 9, 48, 5);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#D7E4F2";
+      ctx.fillRect(40, horizonY - 10, 80, 3);
+      ctx.fillRect(680, horizonY - 18, 90, 3);
+    } else {
+      // Aurora ribbons and sharper alpine silhouettes.
+      ctx.save();
+      ctx.globalAlpha = 0.58;
+      ctx.strokeStyle = "#75D7B4";
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(30, 132);
+      ctx.bezierCurveTo(180, 25, 285, 190, 430, 92);
+      ctx.bezierCurveTo(560, 20, 650, 110, 780, 48);
+      ctx.stroke();
+      ctx.strokeStyle = "#8AB8E8";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 174);
+      ctx.bezierCurveTo(190, 90, 300, 205, 490, 132);
+      ctx.bezierCurveTo(620, 78, 700, 160, 800, 112);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "#F5EDD9";
+      ctx.beginPath();
+      ctx.moveTo(295, horizonY - 43);
+      ctx.lineTo(345, horizonY - 118);
+      ctx.lineTo(395, horizonY - 43);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(565, horizonY - 28);
+      ctx.lineTo(610, horizonY - 105);
+      ctx.lineTo(655, horizonY - 28);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
   function render() {
     if (!ctx) return;
 
@@ -342,35 +481,15 @@
     const horizonY = CONFIG.HORIZON_Y;
     const { COLORS } = CONFIG;
 
-    // Sky
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-    skyGrad.addColorStop(0, COLORS.skyTop);
-    skyGrad.addColorStop(1, COLORS.skyBottom);
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, horizonY);
-
-    // Pixel full moon
-    ctx.fillStyle = COLORS.moon;
-    ctx.fillRect(W - 154, 48, 56, 56);
-    ctx.fillRect(W - 162, 56, 72, 40);
-    ctx.fillRect(W - 146, 40, 40, 72);
-
-    // Distant mountain silhouette
-    ctx.fillStyle = COLORS.mountainBack;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    ctx.lineTo(140, horizonY - 96);
-    ctx.lineTo(290, horizonY - 26);
-    ctx.lineTo(440, horizonY - 122);
-    ctx.lineTo(610, horizonY - 34);
-    ctx.lineTo(740, horizonY - 88);
-    ctx.lineTo(W, horizonY - 16);
-    ctx.lineTo(W, horizonY);
-    ctx.closePath();
-    ctx.fill();
+    // Rotate through three distinct worlds during a run.
+    const worldIndex = currentWorldIndex();
+    const world = WORLD_SCENES[worldIndex];
+    const heading = document.querySelector(".game-heading h2");
+    if (heading && heading.textContent !== world.name) heading.textContent = world.name;
+    drawWorldBackdrop(W, horizonY, worldIndex);
 
     // Snow ground
-    ctx.fillStyle = COLORS.snowGround;
+    ctx.fillStyle = world.snow;
     ctx.fillRect(0, horizonY, W, H - horizonY);
 
     // Three-lane track from logical projection
@@ -379,7 +498,7 @@
     const botLeftX = W / 2 - CONFIG.TRACK_BOTTOM_HALF_W;
     const botRightX = W / 2 + CONFIG.TRACK_BOTTOM_HALF_W;
 
-    ctx.fillStyle = COLORS.snowTrack;
+    ctx.fillStyle = worldIndex === 1 ? "#E7EEF8" : "#EDF3EC";
     ctx.beginPath();
     ctx.moveTo(topLeftX, horizonY);
     ctx.lineTo(topRightX, horizonY);
@@ -389,7 +508,7 @@
     ctx.fill();
 
     // Golden track rails
-    ctx.strokeStyle = COLORS.trackEdge;
+    ctx.strokeStyle = worldIndex === 2 ? "#A8E6CF" : COLORS.trackEdge;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(topLeftX, horizonY);
@@ -399,7 +518,7 @@
     ctx.stroke();
 
     // Lane dividers
-    ctx.strokeStyle = COLORS.laneDash;
+    ctx.strokeStyle = worldIndex === 1 ? "#A9BBD6" : COLORS.laneDash;
     ctx.lineWidth = 3;
     ctx.setLineDash([16, 14]);
     ctx.lineDashOffset = -(state.timing.elapsedSeconds * 160) % 30;
