@@ -2,16 +2,18 @@
   "use strict";
 
   /* ==========================================================================
-     NOËL — Christmas Rush | Phase A06: Mobile-First Responsive Engine
+     NOËL — Christmas Rush | Phase A07: Complete Game Lifecycle & Handoff
      Author: Arnav Patel (Lead Gameplay Engineer)
-     Scope:  A01–A05 + bounded devicePixelRatio backing store (max 2x,
-             only resized when DPR changes — never every frame), logical
-             pointer coordinate conversion, safe resize/orientation handling
-             without restarting or duplicating RAF loops, live reduced-motion
-             listener, and tab-suspension recovery.
-     Excluded:
-             CSS @media queries and layout belong to Sulaksh (index.html/style.css).
-             Leaderboard persistence belongs to Karthik.
+     Scope:  Complete P0 gameplay engine ready for Karthik's K-02 leaderboard
+             handoff: strict 8-function public contract on window.NOEL_ENGINE,
+             unique collision-proof run IDs, immutable bubbling document
+             noel:gameover snapshot emitted strictly once per completed run,
+             abandoned-run protection, and zero localStorage persistence.
+     Handoff note for Karthik:
+             Listen to document.addEventListener("noel:gameover", (e) => ...).
+             e.detail = Object.freeze({ runId, score, distance, candies, bestCombo }).
+             Use #player-name / #save-score-button / #leaderboard-list /
+             #leaderboard-empty for persistence under noel.leaderboard.v1.
      ========================================================================== */
 
   // --------------------------------------------------------------------------
@@ -402,7 +404,10 @@
 
   function generateRunId() {
     state.run.counter += 1;
-    return "run-" + Date.now() + "-" + state.run.counter;
+    const rand = Math.floor(Math.random() * 0xffff)
+      .toString(16)
+      .padStart(4, "0");
+    return "run-" + Date.now() + "-" + state.run.counter + "-" + rand;
   }
 
   function updateHud() {
@@ -1597,13 +1602,31 @@
     state.player.laneIndex = Math.min(CONFIG.LANE_COUNT - 1, state.player.laneIndex + 1);
   }
 
+  function abandonActiveRun() {
+    stopLoop();
+    clearActiveSwipe();
+    state.input.leftHeld = false;
+    state.input.rightHeld = false;
+    state.run.activeRunId = null;
+    state.run.gameOverDispatched = false;
+    transitionTo(GAME_STATES.HOME);
+  }
+
   function endGame() {
-    if (state.status === GAME_STATES.GAME_OVER && state.run.gameOverDispatched) {
+    // Only complete an active (PLAYING or PAUSED) run with a valid runId
+    const canComplete =
+      (state.status === GAME_STATES.PLAYING || state.status === GAME_STATES.PAUSED) &&
+      Boolean(state.run.activeRunId) &&
+      !state.run.gameOverDispatched;
+
+    if (!canComplete) {
       return;
     }
 
     stopLoop();
     clearActiveSwipe();
+    state.input.leftHeld = false;
+    state.input.rightHeld = false;
     transitionTo(GAME_STATES.GAME_OVER);
 
     if (state.run.score > state.run.bestScore) {
@@ -1612,27 +1635,23 @@
 
     updateHud();
 
-    // Emit exactly once per completed run on document with bubbles: true
+    // Emit exactly one immutable result snapshot on document with bubbles: true
     // so both document and window listeners receive it.
-    if (!state.run.gameOverDispatched && state.run.activeRunId) {
-      state.run.gameOverDispatched = true;
-      const detail = {
-        runId: state.run.activeRunId,
-        score: Math.floor(state.run.score),
-        distance: Math.floor(state.run.distance),
-        candies: Math.floor(state.run.candies),
-        bestCombo: state.run.bestCombo,
-      };
-      document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
-    }
+    state.run.gameOverDispatched = true;
+    const detail = Object.freeze({
+      runId: state.run.activeRunId,
+      score: Math.max(0, Math.floor(state.run.score)),
+      distance: Math.max(0, Math.floor(state.run.distance)),
+      candies: Math.max(0, Math.floor(state.run.candies)),
+      bestCombo: Math.max(1, Math.floor(state.run.bestCombo)),
+    });
+    document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
 
     showScreen("game-over-screen");
   }
 
   function returnToHome() {
-    stopLoop();
-    clearActiveSwipe();
-    transitionTo(GAME_STATES.HOME);
+    abandonActiveRun();
     showScreen("home-screen");
   }
 
@@ -1822,9 +1841,7 @@
 
     if (dom["instructions-button"]) {
       dom["instructions-button"].addEventListener("click", () => {
-        stopLoop();
-        clearActiveSwipe();
-        transitionTo(GAME_STATES.HOME);
+        abandonActiveRun();
         showScreen("instructions-screen");
       });
     }
@@ -1833,14 +1850,21 @@
     }
     if (dom["leaderboard-button"]) {
       dom["leaderboard-button"].addEventListener("click", () => {
-        stopLoop();
-        clearActiveSwipe();
-        transitionTo(GAME_STATES.HOME);
+        abandonActiveRun();
         showScreen("leaderboard-screen");
       });
     }
     if (dom["leaderboard-back-button"]) {
       dom["leaderboard-back-button"].addEventListener("click", returnToHome);
+    }
+    if (typeof document.querySelector === "function") {
+      const brandLink = document.querySelector(".brand-mark");
+      if (brandLink) {
+        brandLink.addEventListener("click", (event) => {
+          event.preventDefault();
+          returnToHome();
+        });
+      }
     }
 
     document.addEventListener("keydown", handleKeyDown);
@@ -1876,66 +1900,9 @@
     return true;
   }
 
-  // Read-only safe snapshot helper for diagnostics & tests (no mutation leak)
-  function getSnapshot() {
-    return {
-      status: state.status,
-      screen: state.screen,
-      laneIndex: state.player.laneIndex,
-      visualLane: state.player.visualLane,
-      invulnTimer: state.player.invulnTimer,
-      speed: state.spawner.speed,
-      score: Math.floor(state.run.score),
-      distance: Math.floor(state.run.distance),
-      candies: state.run.candies,
-      combo: state.run.combo,
-      bestCombo: state.run.bestCombo,
-      comboTimer: state.run.comboTimer,
-      comboResetCount: state.run.comboResetCount,
-      lives: state.run.lives,
-      elapsedSeconds: state.timing.elapsedSeconds,
-      obstacleCount: state.entities.obstacles.length,
-      collectibleCount: state.entities.collectibles.length,
-      burstCount: state.entities.bursts.length,
-      reducedMotion: state.reducedMotion,
-      hasBackdropCache: Boolean(backdropCache),
-      dpr: state.display.dpr,
-      backingWidth: state.display.backingWidth,
-      backingHeight: state.display.backingHeight,
-      resizeCount: state.display.resizeCount,
-      obstacles: state.entities.obstacles.map((o) => ({
-        id: o.id,
-        type: o.type,
-        lane: o.lane,
-        z: o.z,
-        prevZ: o.prevZ,
-        collided: o.collided,
-        status: o.status,
-      })),
-      collectibles: state.entities.collectibles.map((c) => ({
-        id: c.id,
-        lane: c.lane,
-        z: c.z,
-        prevZ: c.prevZ,
-        collected: c.collected,
-        status: c.status,
-      })),
-    };
-  }
-
-  // Expose minimal public engine contract on window (zero stray global helpers)
+  // Expose STRICTLY the 8 approved contract functions on window.NOEL_ENGINE
+  // (zero internal helpers or mutable state leaked).
   window.NOEL_ENGINE = Object.freeze({
-    GAME_STATES,
-    OBSTACLE_TYPES,
-    buildFairWave,
-    computeSpeedForElapsed,
-    computeMinWaveInterval,
-    isObstacleColliding,
-    isCollectiblePicked,
-    applyCandyPickup,
-    clientToLogicalPoint,
-    computeEffectiveSwipeThreshold,
-    getSnapshot,
     startGame,
     pauseGame,
     resumeGame,
@@ -1944,7 +1911,6 @@
     moveRight,
     endGame,
     showScreen,
-    init,
   });
 
   if (document.readyState === "loading") {
