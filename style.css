@@ -1006,3 +1006,83 @@ textarea:focus-visible, a:focus-visible {
   .challenge-code-panel .duel-actions { flex-direction: column; }
   .challenge-code-panel .duel-actions button { width: min(100%, 280px); }
 }
+
+
+/* C06 — Offline challenge best attempts, share codes and comparison. */
+.challenge-results-panel {
+  width: min(100%, 760px);
+  margin: 22px auto 18px;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--gold);
+  background: #071710e8;
+  box-shadow: 5px 5px #07120e;
+}
+.challenge-results-panel h3 {
+  margin: 8px 0 12px;
+  color: var(--gold-bright);
+  font: 700 clamp(13px, 2vw, 17px)/1.5 var(--pixel);
+}
+.challenge-results-panel h4 {
+  margin: 8px 0 12px;
+  color: var(--gold);
+  font: 700 10px/1.6 var(--pixel);
+  letter-spacing: 1px;
+}
+.challenge-result-summary,
+.challenge-comparison {
+  color: #c2d0c2;
+  font: 10px/1.7 var(--body);
+}
+.challenge-result-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+.challenge-result-stats > div {
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+  padding: 13px 7px;
+  border: 1px solid var(--line);
+  background: #102b22;
+}
+.challenge-result-stats span {
+  color: var(--gold);
+  font: 700 8px/1.5 var(--pixel);
+}
+.challenge-result-stats strong {
+  color: var(--ivory);
+  font: 700 clamp(12px, 2vw, 18px) var(--pixel);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.challenge-history-wrap,
+.challenge-opponent-panel {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.challenge-attempt-history {
+  margin: 0;
+  padding-left: 26px;
+  color: #c2d0c2;
+  font: 10px/1.8 var(--body);
+}
+.challenge-attempt-history li { padding: 3px 0; }
+.challenge-results-panel .challenge-code-input { width: min(100%, 100%); }
+.challenge-results-panel .duel-actions { margin-top: 12px; }
+.challenge-results-panel .challenge-status { margin-left: 0; margin-right: 0; }
+.challenge-results-panel .challenge-comparison {
+  min-height: 40px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #102b22;
+  white-space: pre-line;
+}
+@media (max-width: 560px) {
+  .challenge-result-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .challenge-results-panel .duel-actions { flex-direction: column; }
+  .challenge-results-panel .duel-actions button { width: min(100%, 280px); }
+}
