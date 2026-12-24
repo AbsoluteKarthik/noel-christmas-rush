@@ -1,3 +1,24 @@
+/*
+ * NOËL — Judge / contributor quick map
+ * -----------------------------------
+ * Core tuning: CONFIG (canvas, fixed-step timing, lanes, lives, spawn cadence,
+ * collision windows, scoring, combo limits, and bounded visual effects).
+ * Content registries: WORLDS (scenery), VEHICLES (cosmetic rides), GAME_MODES
+ * (Classic Rush / Time Attack), and CHALLENGE_RULESET_VERSION.
+ * Simulation flow: startGame -> resetRunState -> startLoop/tick ->
+ * updateFixed -> updatePlayer/updateObstacles/updateCollectibles -> endGame.
+ * Fairness: buildFairWave + spawnObstacleWave; seeded challenge runs use the
+ * challenge PRNG while decorative snow and particles retain separate randomness.
+ * Controls: bindEvents, handleKeyDown/Up, moveLeft/moveRight,
+ * bindDirectionalButton, and canvas swipe handlers.
+ * Feedback: applyCandyPickup, applyObstacleHit, spawnBurst, render, updateHud.
+ * Screens: showScreen and the explicit GAME_STATES / ALLOWED_TRANSITIONS map.
+ * Public engine contract: frozen window.NOEL_ENGINE exposes exactly eight
+ * approved methods; leaderboard, achievements, postcard, duel, and challenge
+ * result systems consume immutable custom events outside that contract.
+ * Persistence is local-only: leaderboard, achievements, challenge results,
+ * and sound preference each use their own versioned localStorage key.
+ */
 (() => {
   "use strict";
 
@@ -14,6 +35,16 @@
   // --------------------------------------------------------------------------
   // 1. CENTRAL CONFIGURATION (Tunable constants for judges & teammates)
   // --------------------------------------------------------------------------
+  const SOUND_STORAGE_KEY = "noel.sound.enabled.v1";
+  let audioContext = null;
+  let soundOn = true;
+  try {
+    const storedSound = window.localStorage.getItem(SOUND_STORAGE_KEY);
+    if (storedSound === "false") soundOn = false;
+  } catch (_) {
+    // Sound remains enabled by default when browser storage is unavailable.
+  }
+
   const GAME_STATES = Object.freeze({
     HOME: "HOME",
     PLAYING: "PLAYING",
@@ -332,6 +363,7 @@
     "pause-button",
     "resume-button",
     "pause-home-button",
+    "pause-sound-button",
     "restart-button",
     "home-button",
     "leaderboard-button",
@@ -927,6 +959,64 @@
     return Math.abs(item.lane - playerLane) <= CONFIG.CANDY_HIT_LANE;
   }
 
+  function prepareAudio() {
+    if (!soundOn) return null;
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) return null;
+    try {
+      audioContext = audioContext || new AudioContextConstructor();
+      if (audioContext.state === "suspended" && typeof audioContext.resume === "function") {
+        const resumeResult = audioContext.resume();
+        if (resumeResult && typeof resumeResult.catch === "function") {
+          resumeResult.catch(() => {});
+        }
+      }
+      return audioContext;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function playTone(frequency, seconds, type = "square") {
+    if (!soundOn) return;
+    const context = prepareAudio();
+    if (!context) return;
+    try {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const now = context.currentTime;
+      const duration = Math.max(0.025, Math.min(0.5, Number(seconds) || 0.08));
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(Math.max(60, Math.min(1800, frequency)), now);
+      gain.gain.setValueAtTime(0.045, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + duration);
+    } catch (_) {
+      // Audio is an optional enhancement; gameplay never depends on it.
+    }
+  }
+
+  function updateSoundButton() {
+    const button = dom["pause-sound-button"];
+    if (!button) return;
+    button.textContent = soundOn ? "SOUND: ON" : "SOUND: OFF";
+    button.setAttribute("aria-pressed", soundOn ? "true" : "false");
+  }
+
+  function toggleSound() {
+    soundOn = !soundOn;
+    try {
+      window.localStorage.setItem(SOUND_STORAGE_KEY, String(soundOn));
+    } catch (_) {
+      // The toggle still works for this page session.
+    }
+    if (soundOn) prepareAudio();
+    updateSoundButton();
+  }
+
   function applyCandyPickup(item) {
     if (item.collected || item.status !== "active") {
       return 0; // Duplicate pickup guard
@@ -951,6 +1041,7 @@
       earnedCombo >= 4 ? "+" + points + " ×" + earnedCombo + "!" : "+" + points
     );
     spawnBurst(item.lane, CONFIG.PLAYER_Z - 0.02, CONFIG.COLORS.gold, 8);
+    playTone(500 + earnedCombo * 80, 0.09);
     return points;
   }
 
@@ -1103,6 +1194,7 @@
     state.player.hitFlashTimer = CONFIG.HIT_FLASH_SECONDS;
     state.player.shakeTimer = state.reducedMotion ? 0 : CONFIG.SHAKE_SECONDS;
     spawnBurst(obs.lane, CONFIG.PLAYER_Z - 0.02, CONFIG.COLORS.ivory, 10);
+    playTone(110, 0.3, "sawtooth");
 
     if (state.run.lives <= 0) {
       endGame();
@@ -2200,6 +2292,7 @@
   }
 
   function startGame() {
+    prepareAudio();
     stopLoop();
     const isLocalDuel = Boolean(document.documentElement &&
       document.documentElement.dataset &&
@@ -2281,14 +2374,18 @@
     if (state.status !== GAME_STATES.PLAYING) {
       return;
     }
-    state.player.laneIndex = Math.max(0, state.player.laneIndex - 1);
+    const previousLane = state.player.laneIndex;
+    state.player.laneIndex = Math.max(0, previousLane - 1);
+    if (state.player.laneIndex !== previousLane) playTone(300, 0.04, "triangle");
   }
 
   function moveRight() {
     if (state.status !== GAME_STATES.PLAYING) {
       return;
     }
-    state.player.laneIndex = Math.min(CONFIG.LANE_COUNT - 1, state.player.laneIndex + 1);
+    const previousLane = state.player.laneIndex;
+    state.player.laneIndex = Math.min(CONFIG.LANE_COUNT - 1, previousLane + 1);
+    if (state.player.laneIndex !== previousLane) playTone(300, 0.04, "triangle");
   }
 
   function abandonActiveRun() {
@@ -2405,7 +2502,11 @@
       if (state.run.mode === "local-duel" ||
         (event.target && String(event.target.tagName).toUpperCase() === "BUTTON")) return;
       event.preventDefault();
-      restartGame();
+      if (dom["restart-button"] && !dom["restart-button"].hidden) {
+        dom["restart-button"].click();
+      } else {
+        restartGame();
+      }
       return;
     }
 
@@ -2547,6 +2648,7 @@
     if (dom["play-button"]) dom["play-button"].addEventListener("click", startGame);
     if (dom["pause-button"]) dom["pause-button"].addEventListener("click", pauseGame);
     if (dom["resume-button"]) dom["resume-button"].addEventListener("click", resumeGame);
+    if (dom["pause-sound-button"]) dom["pause-sound-button"].addEventListener("click", toggleSound);
     if (dom["pause-home-button"]) dom["pause-home-button"].addEventListener("click", returnToHome);
     if (dom["restart-button"]) dom["restart-button"].addEventListener("click", restartGame);
     if (dom["home-button"]) dom["home-button"].addEventListener("click", returnToHome);
@@ -2624,6 +2726,7 @@
     state.initialized = true;
 
     cacheAndValidateDom();
+    updateSoundButton();
     state.reducedMotion = detectReducedMotion();
     initCanvas();
     buildStaticBackdropCache();
@@ -2862,8 +2965,11 @@
   function handleGameOver(event) {
     const payload = event && event.detail;
     if (!validRunPayload(payload)) return;
-    // Challenge Duel results are handled by its own local result store.
-    if (payload.mode !== "arcade") return;
+    // Clear stale arcade save state when the shared result screen shows a duel.
+    if (payload.mode !== "arcade") {
+      pendingRun = null;
+      return;
+    }
 
     // Copy only the frozen engine payload fields; never alter event.detail.
     pendingRun = Object.freeze({
@@ -2877,7 +2983,7 @@
 
     const input = byId("player-name");
     const button = byId("save-score-button");
-    if (input) input.value = "";
+    if (input) input.value = "YOU";
 
     const alreadySaved = savedRunIds.includes(pendingRun.runId);
     if (button) {
@@ -2897,7 +3003,7 @@
 
     setStatus(alreadySaved
       ? "THIS RUN HAS ALREADY BEEN SAVED."
-      : "ENTER THREE LETTERS TO SAVE YOUR SCORE.");
+      : "DEFAULT INITIALS: YOU. EDIT THEM, OR RESTART / RETURN HOME TO SAVE.");
   }
 
   function saveScore() {
@@ -2963,6 +3069,13 @@
     const button = byId("save-score-button");
     const hallOfFame = byId("leaderboard-button");
     const modeFilter = byId("leaderboard-mode-filter");
+    const saveBeforeLeaving = () => {
+      if (pendingRun && !savedRunIds.includes(pendingRun.runId)) saveScore();
+    };
+    ["restart-button", "home-button"].forEach((id) => {
+      const control = byId(id);
+      if (control) control.addEventListener("click", saveBeforeLeaving, true);
+    });
 
     if (modeFilter) modeFilter.addEventListener("change", renderLeaderboard);
     if (button) {
