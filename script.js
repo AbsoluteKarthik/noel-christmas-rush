@@ -1739,6 +1739,7 @@
   function drawPowerup(item) {
     const definition = POWERUP_DEFS[item.powerupType];
     if (!definition) return;
+    ctx.save();
     const pos = project(item.lane, item.z);
     const x = Math.round(pos.x);
     const bob = state.reducedMotion ? 0 : Math.sin(state.timing.elapsedSeconds * 6 + item.id) * 5 * pos.scale;
@@ -1756,6 +1757,7 @@
     ctx.textBaseline = "middle";
     ctx.font = "900 " + Math.max(9, Math.round(size * (item.powerupType === "double-points" ? 0.72 : 1.05))) + "px monospace";
     ctx.fillText(definition.glyph, x, y + 1);
+    ctx.restore();
   }
 
   function drawCollectible(item) {
@@ -2266,7 +2268,8 @@
     updatePowerupTimers(stepDt);
     const distDelta = state.spawner.speed * getWorldSpeedScale() * stepDt * CONFIG.METERS_PER_Z_UNIT;
     state.run.distance += distDelta;
-    state.run.score += distDelta * CONFIG.SCORE_PER_METER;
+    const scoreMultiplier = state.run.activePowerups["double-points"] > 0 ? 2 : 1;
+    state.run.score += distDelta * CONFIG.SCORE_PER_METER * scoreMultiplier;
 
     // Combo decay timer (resets once on expiry)
     if (state.run.comboTimer > 0) {
