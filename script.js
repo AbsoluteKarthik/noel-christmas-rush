@@ -3144,6 +3144,12 @@
     setText("final-score-label", "FINAL SCORE");
   }
 
+  function clearComparisonPresentation() {
+    setText("duel-player-one-score", "—");
+    setText("duel-player-two-score", "—");
+    setText("duel-winner-message", "The duel is complete.");
+  }
+
   function resetDuelState() {
     state.active = false;
     state.stage = "idle";
@@ -3154,6 +3160,7 @@
     state.scores = { player1: null, player2: null };
     state.startedRunIds = [];
     state.completedRunIds = [];
+    clearComparisonPresentation();
     if (document.documentElement && document.documentElement.dataset) {
       document.documentElement.dataset.noelRunMode = "arcade";
     }
@@ -3312,6 +3319,7 @@
     state.player = 0;
     state.runId = null;
     state.stage = "lobby";
+    clearComparisonPresentation();
     if (document.documentElement && document.documentElement.dataset) {
       document.documentElement.dataset.noelRunMode = "arcade";
     }
