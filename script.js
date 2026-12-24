@@ -2664,8 +2664,10 @@
       button.addEventListener("click", saveScore);
     }
     if (input) {
-      input.addEventListener("input", handleInitialsInput);
-      input.addEventListener("input", () => input.setCustomValidity(""));
+      input.addEventListener("input", () => {
+        handleInitialsInput();
+        input.setCustomValidity("");
+      });
     }
     if (hallOfFame) hallOfFame.addEventListener("click", renderLeaderboard);
 
