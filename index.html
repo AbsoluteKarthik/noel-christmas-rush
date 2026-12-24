@@ -126,8 +126,8 @@
     <section id="leaderboard-screen" class="screen content-screen" hidden>
       <p class="eyebrow">THE NORTH POLE RECORD BOOK</p>
       <h2>HALL OF FAME</h2>
-      <p class="section-copy">Local top scores on this device.</p>
-      <ol id="leaderboard-list" class="leaderboard-list"></ol>
+      <p class="section-copy">Top 10 scores saved on this device.</p>
+      <ol id="leaderboard-list" class="leaderboard-list" aria-live="polite"></ol>
       <p id="leaderboard-empty" class="empty-state">NO RECORDS YET. MAKE THE FIRST ONE!</p>
       <button id="leaderboard-back-button" class="action-button" type="button">BACK TO MENU</button>
     </section>
@@ -138,8 +138,9 @@
       <p class="section-copy">Your Christmas run is in the books.</p>
       <div class="final-score"><span>FINAL SCORE</span><strong id="final-score-value">000000</strong></div>
       <label class="name-label" for="player-name">ENTER YOUR INITIALS</label>
-      <input id="player-name" maxlength="12" autocomplete="nickname" placeholder="PLAYER 1">
+      <input id="player-name" maxlength="12" autocomplete="nickname" placeholder="PLAYER 1" aria-describedby="save-score-status">
       <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
+      <p id="save-score-status" class="score-save-status" role="status" aria-live="polite"></p>
       <button id="restart-button" class="text-button" type="button">PLAY AGAIN</button>
       <button id="home-button" class="text-button" type="button">MAIN MENU</button>
     </section>
