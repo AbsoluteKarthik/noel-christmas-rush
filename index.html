@@ -53,6 +53,19 @@
         <p class="tagline">CHASE THE MAGIC. BEAT YOUR BEST.</p>
       </div>
 
+      <fieldset class="mode-picker" aria-describedby="mode-help">
+        <legend>CHOOSE YOUR RUN</legend>
+        <label class="mode-option">
+          <input type="radio" name="game-mode" value="solo_rush" checked>
+          <span class="mode-card"><strong>SOLO RUSH</strong><small>Endless run · 3 lives</small></span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="game-mode" value="time_attack">
+          <span class="mode-card"><strong>TIME ATTACK</strong><small>60-second score sprint</small></span>
+        </label>
+        <p id="mode-help" class="mode-help">Pick a mode, then start your Christmas run.</p>
+      </fieldset>
+
       <nav class="main-menu" aria-label="Main menu">
         <button id="play-button" class="menu-button menu-button-primary" type="button">
           <span class="menu-cursor" aria-hidden="true">▶</span><span>START GAME</span><kbd>ENTER</kbd>
@@ -74,7 +87,7 @@
 
     <section id="game-screen" class="screen game-screen" hidden aria-label="Game">
       <div class="game-heading">
-        <div><p class="eyebrow">WORLD 01</p><h2>SILENT VILLAGE</h2></div>
+        <div><p class="eyebrow">WORLD 01</p><h2>SILENT VILLAGE</h2><p id="mode-label" class="game-mode-label">SOLO RUSH</p></div>
         <button id="pause-button" class="small-button" type="button">Ⅱ PAUSE</button>
       </div>
       <dl class="hud">
