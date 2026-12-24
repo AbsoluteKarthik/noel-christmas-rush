@@ -141,6 +141,7 @@
       collectibles: [],
       particles: [],
       snowflakes: [],
+      powerups: [],
     },
 
     // Timing & single-loop guard
@@ -175,6 +176,7 @@
       lives: CONFIG.MAX_LIVES,
       distance: 0,
       candies: 0,
+      powerups: { shield: 0, magnet: 0, boost: 0 },
     },
   };
 
@@ -539,14 +541,23 @@
       const x = Math.round(pos.x);
       const y = Math.round(pos.y);
       if (type === "obstacle") {
-        // Pixel pine-tree obstacle
-        ctx.fillStyle = "#5A3928";
-        ctx.fillRect(x - Math.max(2, size * 0.09), y - size * 0.08, Math.max(4, size * 0.18), size * 0.58);
-        ctx.fillStyle = "#174B3A";
-        ctx.fillRect(x - size * 0.42, y - size * 0.62, size * 0.84, size * 0.28);
-        ctx.fillRect(x - size * 0.32, y - size * 0.86, size * 0.64, size * 0.28);
-        ctx.fillStyle = COLORS.gold;
-        ctx.fillRect(x - 3, y - size * 0.88, 6, 6);
+        if (entity.variant === "snowbank") {
+          // A broad icy drift has a different silhouette from the pine hazard.
+          ctx.fillStyle = "#A9C7D0";
+          ctx.fillRect(x - size * 0.48, y - size * 0.30, size * 0.96, size * 0.34);
+          ctx.fillRect(x - size * 0.34, y - size * 0.48, size * 0.68, size * 0.20);
+          ctx.fillStyle = "#F5EDD9";
+          ctx.fillRect(x - size * 0.36, y - size * 0.48, size * 0.72, size * 0.07);
+        } else {
+          // Pixel pine-tree obstacle.
+          ctx.fillStyle = "#5A3928";
+          ctx.fillRect(x - Math.max(2, size * 0.09), y - size * 0.08, Math.max(4, size * 0.18), size * 0.58);
+          ctx.fillStyle = "#174B3A";
+          ctx.fillRect(x - size * 0.42, y - size * 0.62, size * 0.84, size * 0.28);
+          ctx.fillRect(x - size * 0.32, y - size * 0.86, size * 0.64, size * 0.28);
+          ctx.fillStyle = COLORS.gold;
+          ctx.fillRect(x - 3, y - size * 0.88, 6, 6);
+        }
       } else {
         // Peppermint candy token
         ctx.fillStyle = "#FFFFFF";
@@ -561,6 +572,31 @@
 
     state.entities.obstacles.forEach((entity) => drawEntity(entity, "obstacle"));
     state.entities.collectibles.forEach((entity) => drawEntity(entity, "candy"));
+    state.entities.powerups.forEach((item) => {
+      const pos = project(item.lane, item.z);
+      const size = Math.max(12, Math.round(30 * pos.scale));
+      const x = Math.round(pos.x);
+      const y = Math.round(pos.y);
+      ctx.fillStyle = item.kind === "shield" ? "#78C7E8" : item.kind === "magnet" ? "#E68AA2" : "#F0C96A";
+      ctx.fillRect(x - size * 0.42, y - size * 0.42, size * 0.84, size * 0.84);
+      ctx.fillStyle = "#102B25";
+      ctx.font = "bold " + Math.max(8, Math.round(size * 0.42)) + "px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(item.kind === "shield" ? "S" : item.kind === "magnet" ? "M" : "2X", x, y);
+    });
+
+    // Active power-up status strip.
+    const activeEffects = Object.keys(state.run.powerups).filter((key) => state.run.powerups[key] > 0);
+    if (activeEffects.length) {
+      ctx.fillStyle = "rgba(7, 22, 16, 0.82)";
+      ctx.fillRect(14, 14, 230, 28);
+      ctx.font = "bold 13px monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#F5EDD9";
+      ctx.fillText(activeEffects.map((key) => key.toUpperCase() + " " + Math.ceil(state.run.powerups[key]) + "s").join("  "), 22, 28);
+    }
 
     // Player marker at projected logical position with tilt
     const playerPos = project(state.player.visualLane, CONFIG.PLAYER_Z);
@@ -616,12 +652,20 @@
   function spawnEntity() {
     // One entity per wave keeps every wave readable and leaves a route through.
     const lane = Math.floor(Math.random() * CONFIG.LANE_COUNT);
-    const type = Math.random() < 0.68 ? "obstacle" : "candy";
+    const roll = Math.random();
+    const speed = CONFIG.ENTITY_SPEED + Math.min(state.timing.elapsedSeconds * 0.003, 0.12);
+    if (roll < 0.10) {
+      const kinds = ["shield", "magnet", "boost"];
+      state.entities.powerups.push({ lane, z: 0.02, speed, hit: false, kind: kinds[Math.floor(Math.random() * kinds.length)] });
+      return;
+    }
+    const type = roll < 0.70 ? "obstacle" : "candy";
     state.entities[type === "obstacle" ? "obstacles" : "collectibles"].push({
       lane,
       z: 0.02,
-      speed: CONFIG.ENTITY_SPEED + Math.min(state.timing.elapsedSeconds * 0.003, 0.12),
+      speed,
       hit: false,
+      variant: type === "obstacle" ? (Math.random() < 0.5 ? "pine" : "snowbank") : "peppermint",
     });
   }
 
@@ -634,20 +678,26 @@
         entity.z >= CONFIG.PLAYER_HIT_Z &&
         entity.z <= CONFIG.PLAYER_HIT_Z + CONFIG.ENTITY_HIT_WINDOW;
 
-      if (inPlayerZone && entity.lane === state.player.laneIndex && !entity.hit) {
+      const magnetCollect = type === "candy" && state.run.powerups.magnet > 0;
+      if (inPlayerZone && (entity.lane === state.player.laneIndex || magnetCollect) && !entity.hit) {
         entity.hit = true;
 
         if (type === "obstacle") {
-          state.run.lives = Math.max(0, state.run.lives - 1);
-          state.run.combo = 1;
-          if (state.run.lives === 0) {
-            collection.splice(i, 1);
-            endGame();
-            return;
+          if (state.run.powerups.shield > 0) {
+            state.run.powerups.shield = 0;
+          } else {
+            state.run.lives = Math.max(0, state.run.lives - 1);
+            state.run.combo = 1;
+            if (state.run.lives === 0) {
+              collection.splice(i, 1);
+              endGame();
+              return;
+            }
           }
         } else {
           state.run.candies += 1;
-          state.run.score += CONFIG.CANDY_SCORE * state.run.combo;
+          const multiplier = state.run.powerups.boost > 0 ? 2 : 1;
+          state.run.score += CONFIG.CANDY_SCORE * state.run.combo * multiplier;
           state.run.combo = Math.min(state.run.combo + 1, 9);
           state.run.bestCombo = Math.max(state.run.bestCombo, state.run.combo);
         }
@@ -657,6 +707,27 @@
       }
 
       if (entity.z > 1.12) {
+        collection.splice(i, 1);
+      }
+    }
+  }
+
+  function updatePowerups(stepDt) {
+    const effects = state.run.powerups;
+    effects.shield = Math.max(0, effects.shield - stepDt);
+    effects.magnet = Math.max(0, effects.magnet - stepDt);
+    effects.boost = Math.max(0, effects.boost - stepDt);
+
+    const collection = state.entities.powerups;
+    for (let i = collection.length - 1; i >= 0; i -= 1) {
+      const item = collection[i];
+      item.z += item.speed * stepDt;
+      const inPlayerZone = item.z >= CONFIG.PLAYER_HIT_Z && item.z <= CONFIG.PLAYER_HIT_Z + CONFIG.ENTITY_HIT_WINDOW;
+      if (inPlayerZone && item.lane === state.player.laneIndex && !item.hit) {
+        item.hit = true;
+        effects[item.kind] = 7;
+        collection.splice(i, 1);
+      } else if (item.z > 1.12) {
         collection.splice(i, 1);
       }
     }
@@ -678,6 +749,7 @@
     updateEntityCollection(state.entities.obstacles, stepDt, "obstacle");
     if (state.status !== GAME_STATES.PLAYING) return;
     updateEntityCollection(state.entities.collectibles, stepDt, "candy");
+    updatePowerups(stepDt);
   }
 
   function updateFixed(stepDt) {
@@ -775,6 +847,8 @@
     state.entities.obstacles = [];
     state.entities.collectibles = [];
     state.entities.particles = [];
+    state.entities.powerups = [];
+    state.run.powerups = { shield: 0, magnet: 0, boost: 0 };
 
     state.timing.elapsedSeconds = 0;
     state.timing.stepCount = 0;
