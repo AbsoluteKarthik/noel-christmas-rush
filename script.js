@@ -4163,7 +4163,7 @@
   const STORAGE_SCHEMA_VERSION = 1;
   const MAX_ENTRIES = 30;
   const MAX_HISTORY = 5;
-  const MAX_METRIC = 0xFFFFFF;
+  const MAX_METRIC = 0xFFFFFFFF;
   const WORLD_CODES = Object.freeze({
     "silent-village": "SV",
     "midnight-sky": "MS",
@@ -4225,7 +4225,7 @@
 
   function toHex(value) {
     const safe = safeMetric(value);
-    return safe === null ? "" : safe.toString(16).toUpperCase().padStart(6, "0");
+    return safe === null ? "" : safe.toString(16).toUpperCase().padStart(8, "0");
   }
 
   function formatResultCode(worldId, seedCode, result) {
@@ -4247,7 +4247,7 @@
 
   function parseResultCode(raw) {
     const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
-    const match = code.match(/^NR-(\d{2})-(SV|MS|AP)-([A-HJ-NP-Z2-9]{8})-([0-9A-F]{6})-([0-9A-F]{6})-([0-9A-F]{6})-([0-9A-F]{4})$/);
+    const match = code.match(/^NR-(\d{2})-(SV|MS|AP)-([A-HJ-NP-Z2-9]{8})-([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{4})$/);
     if (!match) return { ok: false, message: "INVALID RESULT CODE FORMAT." };
     if (Number(match[1]) !== RESULT_RULESET_VERSION) {
       return { ok: false, message: "UNSUPPORTED RESULT RULESET. THIS GAME SUPPORTS NR-01." };
