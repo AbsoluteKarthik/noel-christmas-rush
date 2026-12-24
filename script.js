@@ -389,6 +389,12 @@
   let ctx = null;
   let backdropCache = null;
   let cachedWorldId = null;
+  const TREE_TIERS = Object.freeze([
+    Object.freeze({ w: 54, h: 24, y: 12 }),
+    Object.freeze({ w: 42, h: 22, y: 30 }),
+    Object.freeze({ w: 28, h: 20, y: 46 }),
+  ]);
+  const renderSortItems = [];
 
   function resolveWorldId(candidate) {
     if (typeof candidate === "string" && Object.prototype.hasOwnProperty.call(WORLDS, candidate)) {
@@ -902,7 +908,7 @@
 
     const items = state.entities.collectibles;
     const playerLane = state.player.visualLane;
-    const survivors = [];
+    let writeIndex = 0;
 
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
@@ -919,24 +925,26 @@
       }
 
       if (item.z <= CONFIG.DESPAWN_Z) {
-        survivors.push(item);
+        items[writeIndex] = item;
+        writeIndex += 1;
       }
     }
 
-    state.entities.collectibles = survivors;
+    items.length = writeIndex;
   }
 
   function updatePopups(stepDt) {
     const list = state.entities.particles;
-    const survivors = [];
+    let writeIndex = 0;
     for (let i = 0; i < list.length; i += 1) {
-      const p = list[i];
-      p.age += stepDt;
-      if (p.age < p.maxAge) {
-        survivors.push(p);
+      const popup = list[i];
+      popup.age += stepDt;
+      if (popup.age < popup.maxAge) {
+        list[writeIndex] = popup;
+        writeIndex += 1;
       }
     }
-    state.entities.particles = survivors;
+    list.length = writeIndex;
   }
 
   function spawnObstacleWave() {
@@ -1016,7 +1024,7 @@
 
     const obstacles = state.entities.obstacles;
     const playerLane = state.player.visualLane;
-    const survivors = [];
+    let writeIndex = 0;
 
     for (let i = 0; i < obstacles.length; i += 1) {
       const obs = obstacles[i];
@@ -1038,11 +1046,12 @@
       }
 
       if (obs.z <= CONFIG.DESPAWN_Z) {
-        survivors.push(obs);
+        obstacles[writeIndex] = obs;
+        writeIndex += 1;
       }
     }
 
-    state.entities.obstacles = survivors;
+    obstacles.length = writeIndex;
     return false;
   }
 
@@ -1054,13 +1063,8 @@
     targetCtx.fillRect(Math.round(cx - trunkW / 2), Math.round(baseY - trunkH), trunkW, trunkH);
 
     // Three stepped pixel foliage tiers
-    const tiers = [
-      { w: 54, h: 24, y: 12 },
-      { w: 42, h: 22, y: 30 },
-      { w: 28, h: 20, y: 46 },
-    ];
-    for (let t = 0; t < tiers.length; t += 1) {
-      const tier = tiers[t];
+    for (let t = 0; t < TREE_TIERS.length; t += 1) {
+      const tier = TREE_TIERS[t];
       const tw = Math.max(6, Math.round(tier.w * scale));
       const th = Math.max(6, Math.round(tier.h * scale));
       const ty = Math.round(baseY - (tier.y + tier.h) * scale);
@@ -1849,19 +1853,33 @@
     drawRoadsideProps();
 
     // 5. Depth-sorted obstacles & peppermint collectibles (back -> front)
-    const drawItems = [];
+    let drawItemCount = 0;
     for (let i = 0; i < state.entities.obstacles.length; i += 1) {
-      const obs = state.entities.obstacles[i];
-      if (obs.status !== "hit") drawItems.push({ kind: "obs", z: obs.z, ref: obs });
+      const obstacle = state.entities.obstacles[i];
+      if (obstacle.status !== "hit") {
+        const item = renderSortItems[drawItemCount] || (renderSortItems[drawItemCount] = {});
+        item.kind = "obs";
+        item.z = obstacle.z;
+        item.ref = obstacle;
+        drawItemCount += 1;
+      }
     }
     for (let i = 0; i < state.entities.collectibles.length; i += 1) {
-      const c = state.entities.collectibles[i];
-      if (!c.collected) drawItems.push({ kind: "candy", z: c.z, ref: c });
+      const candy = state.entities.collectibles[i];
+      if (!candy.collected) {
+        const item = renderSortItems[drawItemCount] || (renderSortItems[drawItemCount] = {});
+        item.kind = "candy";
+        item.z = candy.z;
+        item.ref = candy;
+        drawItemCount += 1;
+      }
     }
-    drawItems.sort((a, b) => a.z - b.z);
-    for (let i = 0; i < drawItems.length; i += 1) {
-      if (drawItems[i].kind === "obs") drawObstacle(drawItems[i].ref);
-      else drawCollectible(drawItems[i].ref);
+    renderSortItems.length = drawItemCount;
+    renderSortItems.sort((a, b) => a.z - b.z);
+    for (let i = 0; i < renderSortItems.length; i += 1) {
+      const item = renderSortItems[i];
+      if (item.kind === "obs") drawObstacle(item.ref);
+      else drawCollectible(item.ref);
     }
 
     // 6. Active cosmetic vehicle sprite (blinks gently during immunity)
