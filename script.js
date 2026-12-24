@@ -2395,3 +2395,296 @@
     init();
   }
 })();
+
+
+
+
+/*
+ * K-00 recovered leaderboard integration.
+ * Persistence remains outside NOEL_ENGINE and consumes only its immutable
+ * noel:gameover snapshot. Original leaderboard requirements were recovered
+ * independently from Sulaksh's PR #17; no alternative engine code is included.
+ */
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "noel.leaderboard.v1";
+  const MAX_ENTRIES = 10;
+  const MAX_SAVED_RUN_IDS = 1000;
+  const INITIALS_PATTERN = /^[A-Z]{3}$/;
+
+  let entries = [];
+  let savedRunIds = [];
+  let personalBest = 0;
+  let pendingRun = null;
+  let storageAvailable = true;
+
+  const byId = (id) => document.getElementById(id);
+
+  function safeScore(value) {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+
+  function validRunPayload(value) {
+    return Boolean(
+      value &&
+      typeof value.runId === "string" &&
+      value.runId.length > 0 &&
+      value.runId.length <= 128 &&
+      safeScore(value.score) !== null &&
+      safeScore(value.distance) !== null &&
+      safeScore(value.candies) !== null &&
+      Number.isSafeInteger(value.bestCombo) &&
+      value.bestCombo >= 1
+    );
+  }
+
+  function normalizeEntry(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const score = safeScore(value.score);
+    const name = typeof value.name === "string" ? value.name.trim().toUpperCase() : "";
+    if (
+      typeof value.runId !== "string" ||
+      value.runId.length === 0 ||
+      value.runId.length > 128 ||
+      score === null ||
+      !INITIALS_PATTERN.test(name)
+    ) return null;
+
+    return {
+      runId: value.runId,
+      name,
+      score,
+      savedAt: Number.isSafeInteger(value.savedAt) && value.savedAt >= 0 ? value.savedAt : 0,
+    };
+  }
+
+  function rankEntries(rows) {
+    const seen = new Set();
+    return rows
+      .map(normalizeEntry)
+      .filter((entry) => {
+        if (!entry || seen.has(entry.runId)) return false;
+        seen.add(entry.runId);
+        return true;
+      })
+      .sort((a, b) => b.score - a.score || a.savedAt - b.savedAt)
+      .slice(0, MAX_ENTRIES);
+  }
+
+  function load() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== "object" || Array.isArray(data)) return;
+
+      entries = rankEntries(Array.isArray(data.entries) ? data.entries : []);
+      const storedIds = Array.isArray(data.savedRunIds) ? data.savedRunIds : [];
+      savedRunIds = storedIds
+        .filter((id) => typeof id === "string" && id.length > 0 && id.length <= 128)
+        .slice(-MAX_SAVED_RUN_IDS);
+
+      entries.forEach((entry) => {
+        if (!savedRunIds.includes(entry.runId)) savedRunIds.push(entry.runId);
+      });
+      savedRunIds = savedRunIds.slice(-MAX_SAVED_RUN_IDS);
+
+      const storedBest = safeScore(data.best);
+      personalBest = Math.max(
+        storedBest === null ? 0 : storedBest,
+        ...entries.map((entry) => entry.score)
+      );
+    } catch (_) {
+      storageAvailable = false;
+      entries = [];
+      savedRunIds = [];
+      personalBest = 0;
+    }
+  }
+
+  function persist() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        version: 1,
+        entries,
+        savedRunIds: savedRunIds.slice(-MAX_SAVED_RUN_IDS),
+        best: personalBest,
+      }));
+      storageAvailable = true;
+      return true;
+    } catch (_) {
+      storageAvailable = false;
+      return false;
+    }
+  }
+
+  function syncPersonalBest() {
+    document.dispatchEvent(new CustomEvent("noel:bestscore", {
+      detail: { bestScore: personalBest },
+    }));
+
+    const bestElement = byId("best-score-value");
+    if (bestElement && !window.NOEL_ENGINE) {
+      bestElement.textContent = String(personalBest).padStart(6, "0");
+    }
+  }
+
+  function setStatus(message) {
+    const status = byId("save-score-status");
+    if (status) status.textContent = message;
+  }
+
+  function renderLeaderboard() {
+    const list = byId("leaderboard-list");
+    const empty = byId("leaderboard-empty");
+    if (!list) return;
+
+    list.textContent = "";
+    entries.forEach((entry, index) => {
+      const item = document.createElement("li");
+      const rank = document.createElement("span");
+      const initials = document.createElement("span");
+      const score = document.createElement("strong");
+
+      rank.textContent = String(index + 1).padStart(2, "0");
+      initials.textContent = entry.name;
+      score.textContent = String(entry.score).padStart(6, "0");
+      item.appendChild(rank);
+      item.appendChild(initials);
+      item.appendChild(score);
+      list.appendChild(item);
+    });
+
+    if (empty) empty.hidden = entries.length > 0;
+  }
+
+  function handleInitialsInput() {
+    const input = byId("player-name");
+    if (!input) return;
+    input.value = input.value.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase();
+  }
+
+  function handleGameOver(event) {
+    const payload = event && event.detail;
+    if (!validRunPayload(payload)) return;
+
+    // Copy only the frozen engine payload fields; never alter event.detail.
+    pendingRun = Object.freeze({
+      runId: payload.runId,
+      score: payload.score,
+      distance: payload.distance,
+      candies: payload.candies,
+      bestCombo: payload.bestCombo,
+    });
+
+    const input = byId("player-name");
+    const button = byId("save-score-button");
+    if (input) input.value = "";
+
+    const alreadySaved = savedRunIds.includes(pendingRun.runId);
+    if (button) {
+      button.disabled = alreadySaved;
+      button.textContent = alreadySaved ? "ALREADY SAVED" : "SAVE SCORE";
+    }
+
+    personalBest = Math.max(personalBest, pendingRun.score);
+    persist();
+    syncPersonalBest();
+    renderLeaderboard();
+
+    setStatus(alreadySaved
+      ? "THIS RUN HAS ALREADY BEEN SAVED."
+      : "ENTER THREE LETTERS TO SAVE YOUR SCORE.");
+  }
+
+  function saveScore() {
+    const button = byId("save-score-button");
+    const input = byId("player-name");
+
+    if (!pendingRun || savedRunIds.includes(pendingRun.runId)) {
+      if (button) button.disabled = true;
+      setStatus("THIS RUN HAS ALREADY BEEN SAVED.");
+      return;
+    }
+
+    const initials = input ? input.value.trim().toUpperCase() : "";
+    if (!INITIALS_PATTERN.test(initials)) {
+      setStatus("ENTER EXACTLY THREE LETTERS (A–Z).");
+      if (input) {
+        input.setCustomValidity("Enter exactly three letters from A to Z.");
+        input.reportValidity();
+        input.focus();
+      }
+      return;
+    }
+    if (input) input.setCustomValidity("");
+
+    const next = {
+      runId: pendingRun.runId,
+      name: initials,
+      score: pendingRun.score,
+      savedAt: Date.now(),
+    };
+
+    entries = rankEntries([...entries, next]);
+    savedRunIds.push(pendingRun.runId);
+    savedRunIds = [...new Set(savedRunIds)].slice(-MAX_SAVED_RUN_IDS);
+    const persisted = persist();
+
+    renderLeaderboard();
+    if (button) {
+      button.disabled = true;
+      button.textContent = persisted ? "SCORE SAVED" : "SAVED THIS SESSION";
+    }
+
+    const madeTopTen = entries.some((entry) => entry.runId === pendingRun.runId);
+    if (!persisted) {
+      setStatus("SAVED FOR THIS SESSION. BROWSER STORAGE IS UNAVAILABLE.");
+    } else if (madeTopTen) {
+      setStatus("SCORE SAVED TO THE HALL OF FAME!");
+    } else {
+      setStatus("SCORE SAVED — KEEP CHASING THE TOP 10!");
+    }
+  }
+
+  function initLeaderboard() {
+    load();
+    syncPersonalBest();
+    renderLeaderboard();
+
+    const input = byId("player-name");
+    const button = byId("save-score-button");
+    const hallOfFame = byId("leaderboard-button");
+
+    if (button) {
+      button.disabled = true;
+      button.addEventListener("click", saveScore);
+    }
+    if (input) {
+      input.addEventListener("input", () => {
+        handleInitialsInput();
+        input.setCustomValidity("");
+      });
+    }
+    if (hallOfFame) hallOfFame.addEventListener("click", renderLeaderboard);
+
+    document.addEventListener("noel:gameover", handleGameOver);
+    window.addEventListener("storage", (event) => {
+      if (event.key !== STORAGE_KEY) return;
+      entries = [];
+      savedRunIds = [];
+      personalBest = 0;
+      load();
+      syncPersonalBest();
+      renderLeaderboard();
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initLeaderboard, { once: true });
+  } else {
+    initLeaderboard();
+  }
+})();

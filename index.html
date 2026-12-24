@@ -98,7 +98,44 @@
             <span class="world-selected">✓ SELECTED</span>
           </label>
         </fieldset>
-        <p class="world-picker-note">WORLD PREVIEW: selection is stored in this page's radio control; gameplay world mapping is a later engine integration.</p>
+        <p class="world-picker-note">WORLD PREVIEW: choose a route; each world changes the in-game scenery.</p>
+      </section>
+
+      <!-- Original vehicle-selection interface by Sulaksh Avinash Parode; integrated from PR #5. -->
+      <section class="vehicle-picker" aria-labelledby="vehicle-picker-title">
+        <div class="vehicle-picker-heading">
+          <p class="eyebrow">PICK YOUR RIDE</p>
+          <h2 id="vehicle-picker-title">CHOOSE YOUR VEHICLE</h2>
+          <p class="vehicle-picker-copy">Every legend needs a ride. Choose your Christmas companion.</p>
+        </div>
+        <fieldset class="vehicle-grid">
+          <legend class="visually-hidden">Choose your Christmas vehicle</legend>
+          <label class="vehicle-card">
+            <input class="vehicle-choice" type="radio" name="selected-vehicle" value="santas-sleigh" checked>
+            <span class="vehicle-card-face">
+              <span class="vehicle-art vehicle-art-sleigh" aria-hidden="true"><span>🛷</span><i>✦</i></span>
+              <span class="vehicle-card-info"><strong>01 · SANTA'S SLEIGH</strong><span>The classic ride. Smooth, steady and full of Christmas spirit.</span><em>THE CLASSIC</em></span>
+              <span class="vehicle-selected">✓ SELECTED</span>
+            </span>
+          </label>
+          <label class="vehicle-card">
+            <input class="vehicle-choice" type="radio" name="selected-vehicle" value="reindeer">
+            <span class="vehicle-card-face">
+              <span class="vehicle-art vehicle-art-reindeer" aria-hidden="true"><span>🦌</span><i>✦</i></span>
+              <span class="vehicle-card-info"><strong>02 · REINDEER</strong><span>A lively companion ready to dash through the snow.</span><em>THE DASHER</em></span>
+              <span class="vehicle-selected">✓ SELECTED</span>
+            </span>
+          </label>
+          <label class="vehicle-card">
+            <input class="vehicle-choice" type="radio" name="selected-vehicle" value="noel-express">
+            <span class="vehicle-card-face">
+              <span class="vehicle-art vehicle-art-express" aria-hidden="true"><span>🚂</span><i>✦</i></span>
+              <span class="vehicle-card-info"><strong>03 · NOËL EXPRESS</strong><span>A festive little express for a grand winter journey.</span><em>THE EXPRESS</em></span>
+              <span class="vehicle-selected">✓ SELECTED</span>
+            </span>
+          </label>
+        </fieldset>
+        <p class="vehicle-picker-note">VEHICLE PREVIEW: your selected ride is drawn in the game.</p>
       </section>
 
       <div class="home-footer">
@@ -149,8 +186,8 @@
     <section id="leaderboard-screen" class="screen content-screen" hidden>
       <p class="eyebrow">THE NORTH POLE RECORD BOOK</p>
       <h2>HALL OF FAME</h2>
-      <p class="section-copy">Local top scores on this device.</p>
-      <ol id="leaderboard-list" class="leaderboard-list"></ol>
+      <p class="section-copy">Top 10 scores saved on this device.</p>
+      <ol id="leaderboard-list" class="leaderboard-list" aria-live="polite"></ol>
       <p id="leaderboard-empty" class="empty-state">NO RECORDS YET. MAKE THE FIRST ONE!</p>
       <button id="leaderboard-back-button" class="action-button" type="button">BACK TO MENU</button>
     </section>
@@ -160,9 +197,11 @@
       <h2>GAME OVER</h2>
       <p class="section-copy">Your Christmas run is in the books.</p>
       <div class="final-score"><span>FINAL SCORE</span><strong id="final-score-value">000000</strong></div>
-      <label class="name-label" for="player-name">ENTER YOUR INITIALS</label>
-      <input id="player-name" maxlength="12" autocomplete="nickname" placeholder="PLAYER 1">
+      <label class="name-label" for="player-name">ENTER THREE LETTERS</label>
+      <input id="player-name" type="text" maxlength="3" minlength="3" pattern="[A-Za-z]{3}" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC" aria-describedby="player-name-help save-score-status" required>
+      <p id="player-name-help" class="name-help">USE THREE LETTERS (A–Z).</p>
       <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
+      <p id="save-score-status" class="score-save-status" role="status" aria-live="polite"></p>
       <button id="restart-button" class="text-button" type="button">PLAY AGAIN</button>
       <button id="home-button" class="text-button" type="button">MAIN MENU</button>
     </section>
