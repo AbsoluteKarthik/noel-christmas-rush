@@ -4349,7 +4349,7 @@
 
   function parseChallengeCode(raw) {
     const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
-    const match = code.match(/^NL-(\\d{2})-(SV|MS|AP)-([A-HJ-NP-Z2-9]{8})$/);
+    const match = code.match(/^NL-(\d{2})-(SV|MS|AP)-([A-HJ-NP-Z2-9]{8})$/);
     if (!match || Number(match[1]) !== RESULT_RULESET_VERSION) return null;
     return {
       rulesetVersion: Number(match[1]),
