@@ -1216,6 +1216,11 @@ body.is-arcade { padding: 0; overflow: hidden; }
   color: #f5edd9;
   text-shadow: 0 2px 6px rgba(3, 12, 9, 0.72);
 }
+.cabinet-bottomline span:nth-child(2) {
+  font: 600 15px/1.2 "Bradley Hand", "Segoe Print", "Caveat", cursive;
+  letter-spacing: 0.03em;
+  color: var(--gold);
+}
 @keyframes logo-glow {
   0%, 100% { filter: drop-shadow(0 0 10px rgba(255, 228, 162, 0.22)); }
   50% { filter: drop-shadow(0 0 22px rgba(255, 228, 162, 0.45)); }
