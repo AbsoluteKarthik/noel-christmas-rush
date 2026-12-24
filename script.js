@@ -3770,13 +3770,13 @@
   function savePostcard() {
     const canvas = byId("postcard-canvas");
     if (!canvas || typeof canvas.toBlob !== "function") {
-      setStatus("PNG saving is unavailable here. Use COPY POSTCARD instead.");
+      revealManualFallback("PNG saving is unavailable in this browser.");
       return;
     }
     try {
       canvas.toBlob((blob) => {
         if (!blob) {
-          setStatus("The browser could not create the postcard PNG. Copy the text instead.");
+          revealManualFallback("The browser could not create the postcard PNG.");
           return;
         }
         try {
@@ -3790,11 +3790,11 @@
           window.setTimeout(() => URL.revokeObjectURL(url), 1500);
           setStatus("POSTCARD PNG READY — CHECK YOUR DOWNLOADS.");
         } catch (_) {
-          setStatus("The browser blocked the download. Use COPY POSTCARD or the manual text below.");
+          revealManualFallback("The browser blocked the postcard download.");
         }
       }, "image/png");
     } catch (_) {
-      setStatus("PNG saving failed. Use COPY POSTCARD or the manual text below.");
+      revealManualFallback("Postcard PNG saving failed.");
     }
   }
 
