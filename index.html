@@ -101,6 +101,42 @@
         <p class="world-picker-note">WORLD PREVIEW: selection is stored in this page's radio control; gameplay world mapping is a later engine integration.</p>
       </section>
 
+      <section class="vehicle-picker" aria-labelledby="vehicle-picker-title">
+        <div class="vehicle-picker-heading">
+          <p class="eyebrow">PICK YOUR RIDE</p>
+          <h2 id="vehicle-picker-title">CHOOSE YOUR VEHICLE</h2>
+          <p class="vehicle-picker-copy">Every legend needs a ride. Choose your Christmas companion.</p>
+        </div>
+        <fieldset class="vehicle-grid">
+          <legend class="visually-hidden">Choose your Christmas vehicle</legend>
+          <label class="vehicle-card">
+            <input class="vehicle-choice" type="radio" name="selected-vehicle" value="santas-sleigh" checked>
+            <span class="vehicle-card-face">
+              <span class="vehicle-art vehicle-art-sleigh" aria-hidden="true"><span>🛷</span><i>✦</i></span>
+              <span class="vehicle-card-info"><strong>01 · SANTA'S SLEIGH</strong><span>The classic ride. Smooth, steady and full of Christmas spirit.</span><em>THE CLASSIC</em></span>
+              <span class="vehicle-selected">✓ SELECTED</span>
+            </span>
+          </label>
+          <label class="vehicle-card">
+            <input class="vehicle-choice" type="radio" name="selected-vehicle" value="reindeer">
+            <span class="vehicle-card-face">
+              <span class="vehicle-art vehicle-art-reindeer" aria-hidden="true"><span>🦌</span><i>✦</i></span>
+              <span class="vehicle-card-info"><strong>02 · REINDEER</strong><span>A lively companion ready to dash through the snow.</span><em>THE DASHER</em></span>
+              <span class="vehicle-selected">✓ SELECTED</span>
+            </span>
+          </label>
+          <label class="vehicle-card">
+            <input class="vehicle-choice" type="radio" name="selected-vehicle" value="noel-express">
+            <span class="vehicle-card-face">
+              <span class="vehicle-art vehicle-art-express" aria-hidden="true"><span>🚂</span><i>✦</i></span>
+              <span class="vehicle-card-info"><strong>03 · NOËL EXPRESS</strong><span>A festive little express for a grand winter journey.</span><em>THE EXPRESS</em></span>
+              <span class="vehicle-selected">✓ SELECTED</span>
+            </span>
+          </label>
+        </fieldset>
+        <p class="vehicle-picker-note">GARAGE PREVIEW: choose a ride here; vehicle-specific gameplay handling is a later engine integration.</p>
+      </section>
+
       <div class="home-footer">
         <span class="blink">PRESS ENTER TO START</span>
         <span class="footer-separator">✦</span>
