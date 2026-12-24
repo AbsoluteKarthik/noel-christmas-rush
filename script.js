@@ -373,6 +373,7 @@
       gameOverDispatched: false,
       score: 0,
       bestScore: 0,
+      timeAttackBest: 0,
       combo: 1,
       bestCombo: 1,
       comboTimer: 0,
@@ -618,10 +619,21 @@
     }
   }
 
+  function handleTimeAttackBestSync(event) {
+    const incoming = Number(event && event.detail && event.detail.bestScore);
+    if (Number.isFinite(incoming) && incoming > state.run.timeAttackBest) {
+      state.run.timeAttackBest = Math.floor(incoming);
+      updateHud();
+    }
+  }
+
   function updateHud() {
     syncExternalBestScore();
     if (dom["score-value"]) dom["score-value"].textContent = formatScore(state.run.score);
-    if (dom["best-score-value"]) dom["best-score-value"].textContent = formatScore(state.run.bestScore);
+    const displayedBest = state.run.gameMode === "time-attack"
+      ? state.run.timeAttackBest
+      : state.run.bestScore;
+    if (dom["best-score-value"]) dom["best-score-value"].textContent = formatScore(displayedBest);
     if (dom["combo-value"]) dom["combo-value"].textContent = "×" + state.run.combo;
     if (dom["lives-value"]) dom["lives-value"].textContent = formatLives(state.run.lives);
     const mode = getActiveGameMode();
@@ -2450,6 +2462,7 @@
     }
 
     document.addEventListener("noel:bestscore", handleBestScoreSync);
+    document.addEventListener("noel:timeattackbest", handleTimeAttackBestSync);
     document.addEventListener("keydown", handleKeyDown);
     document.addEventListener("keyup", handleKeyUp);
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -2652,6 +2665,12 @@
     }
   }
 
+  function syncTimeAttackBest() {
+    document.dispatchEvent(new CustomEvent("noel:timeattackbest", {
+      detail: { bestScore: timeAttackBest },
+    }));
+  }
+
   function setStatus(message) {
     const status = byId("save-score-status");
     if (status) status.textContent = message;
@@ -2731,6 +2750,7 @@
     }
     persist();
     syncPersonalBest();
+    syncTimeAttackBest();
     renderLeaderboard();
 
     setStatus(alreadySaved
@@ -2794,6 +2814,7 @@
   function initLeaderboard() {
     load();
     syncPersonalBest();
+    syncTimeAttackBest();
     renderLeaderboard();
 
     const input = byId("player-name");
@@ -2823,6 +2844,7 @@
       timeAttackBest = 0;
       load();
       syncPersonalBest();
+      syncTimeAttackBest();
       renderLeaderboard();
     });
   }
@@ -2985,6 +3007,7 @@
       candies: detail.candies,
       bestCombo: Math.min(MAX_COMBO, detail.bestCombo),
       mode: detail.mode === "local-duel" ? "local-duel" : "arcade",
+      gameMode: detail.gameMode === "time-attack" ? "time-attack" : "classic-rush",
       worldId: WORLD_IDS.includes(detail.worldId) ? detail.worldId : null,
       vehicleId: VEHICLE_IDS.includes(detail.vehicleId) ? detail.vehicleId : null,
     };
