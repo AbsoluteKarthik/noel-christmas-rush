@@ -66,6 +66,9 @@
         <button id="achievement-button" class="menu-button" type="button">
           <span class="menu-cursor" aria-hidden="true">▶</span><span>CHRISTMAS TREE</span><kbd>04</kbd>
         </button>
+        <button id="local-duel-button" class="menu-button" type="button">
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>LOCAL DUEL · 2 PLAYERS</span><kbd>05</kbd>
+        </button>
       </nav>
 
       <section class="world-picker" aria-labelledby="world-picker-title">
@@ -229,16 +232,63 @@
       <button id="achievement-back-button" class="action-button" type="button">BACK TO MENU</button>
     </section>
 
+    <section id="local-duel-lobby" class="screen content-screen duel-screen" hidden aria-labelledby="duel-lobby-title">
+      <p class="eyebrow">PASS &amp; PLAY · ONE DEVICE</p>
+      <h2 id="duel-lobby-title">NOËL LOCAL DUEL</h2>
+      <p class="section-copy">Two players take turns on this device. Each player gets a fresh, independent run using the same rules and selected setup.</p>
+      <p class="duel-mode-note"><strong>INDEPENDENT-SCORE DUEL</strong> — courses are generated separately and are not guaranteed to match. This is not a seeded same-course challenge.</p>
+      <div class="duel-settings" aria-label="Shared duel settings">
+        <div><span>WORLD</span><strong id="duel-world-setting">SILENT VILLAGE</strong></div>
+        <div><span>VEHICLE</span><strong id="duel-vehicle-setting">SANTA'S SLEIGH</strong></div>
+        <div><span>LIVES</span><strong>3 EACH</strong></div>
+        <div><span>RULES</span><strong>SAME SCORING &amp; DIFFICULTY</strong></div>
+      </div>
+      <p class="duel-instructions">Both players use the standard controls: ← / →, A / D, on-screen buttons or horizontal swipe. Vehicles are cosmetic and have identical handling. The standard arcade run rules apply; the HUD clock shows elapsed time.</p>
+      <p class="duel-pass-note">PLAYER 1 PLAYS FIRST. PASS THE DEVICE AFTER THE RESULT SCREEN.</p>
+      <p id="duel-lobby-status" class="duel-status" role="status" aria-live="polite">Ready for a two-player Christmas duel.</p>
+      <div class="duel-actions">
+        <button id="duel-start-button" class="action-button" type="button">START DUEL · PLAYER 1</button>
+        <button id="duel-lobby-back-button" class="text-button" type="button">BACK TO MAIN MENU</button>
+      </div>
+    </section>
+
+    <section id="duel-results-screen" class="screen content-screen duel-screen" hidden aria-labelledby="duel-results-title">
+      <p class="eyebrow">LOCAL DUEL · FINAL SCOREBOARD</p>
+      <h2 id="duel-results-title">CHRISTMAS SHOWDOWN</h2>
+      <p id="duel-winner-message" class="duel-winner-message" role="status" aria-live="polite">The duel is complete.</p>
+      <div class="duel-score-grid">
+        <div class="duel-score-card">
+          <span>PLAYER 1</span>
+          <strong id="duel-player-one-score">—</strong>
+        </div>
+        <div class="duel-score-card">
+          <span>PLAYER 2</span>
+          <strong id="duel-player-two-score">—</strong>
+        </div>
+      </div>
+      <p class="duel-result-note">Separate random courses · Same selected world, vehicle, lives, controls, scoring and difficulty.</p>
+      <div class="duel-actions">
+        <button id="duel-rematch-button" class="action-button" type="button">REMATCH</button>
+        <button id="duel-home-button" class="text-button" type="button">MAIN MENU</button>
+      </div>
+    </section>
+
     <section id="game-over-screen" class="screen content-screen" hidden>
-      <p class="eyebrow">RUN COMPLETE</p>
-      <h2>GAME OVER</h2>
-      <p class="section-copy">Your Christmas run is in the books.</p>
-      <div class="final-score"><span>FINAL SCORE</span><strong id="final-score-value">000000</strong></div>
-      <label class="name-label" for="player-name">ENTER THREE LETTERS</label>
-      <input id="player-name" type="text" maxlength="3" minlength="3" pattern="[A-Za-z]{3}" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC" aria-describedby="player-name-help save-score-status" required>
-      <p id="player-name-help" class="name-help">USE THREE LETTERS (A–Z).</p>
-      <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
-      <p id="save-score-status" class="score-save-status" role="status" aria-live="polite"></p>
+      <p id="game-over-eyebrow" class="eyebrow">RUN COMPLETE</p>
+      <h2 id="game-over-title">GAME OVER</h2>
+      <p id="game-over-copy" class="section-copy">Your Christmas run is in the books.</p>
+      <div class="final-score"><span id="final-score-label">FINAL SCORE</span><strong id="final-score-value">000000</strong></div>
+      <div id="duel-run-result" class="duel-run-result" hidden>
+        <p id="duel-run-instructions" class="duel-pass-note"></p>
+        <button id="duel-next-button" class="action-button" type="button">PLAYER 2 READY</button>
+      </div>
+      <div id="arcade-score-entry">
+        <label class="name-label" for="player-name">ENTER THREE LETTERS</label>
+        <input id="player-name" type="text" maxlength="3" minlength="3" pattern="[A-Za-z]{3}" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC" aria-describedby="player-name-help save-score-status" required>
+        <p id="player-name-help" class="name-help">USE THREE LETTERS (A–Z).</p>
+        <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
+        <p id="save-score-status" class="score-save-status" role="status" aria-live="polite"></p>
+      </div>
       <p id="achievement-feedback" class="achievement-feedback" role="status" aria-live="polite"></p>
       <button id="restart-button" class="text-button" type="button">PLAY AGAIN</button>
       <button id="home-button" class="text-button" type="button">MAIN MENU</button>
