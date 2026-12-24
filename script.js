@@ -352,6 +352,12 @@
     "time-value",
     "mode-label",
     "time-label",
+    "record-chase",
+    "record-target",
+    "record-progress",
+    "run-summary",
+    "run-candies",
+    "run-combo",
   ]);
 
   // --------------------------------------------------------------------------
@@ -685,26 +691,46 @@
     }
   }
 
+  // Avoid redundant text writes on every animation frame.
+  function setHudText(id, value) {
+    const element = dom[id];
+    const text = String(value);
+    if (element && element.textContent !== text) element.textContent = text;
+  }
+
   function updateHud() {
-    if (dom["score-value"]) dom["score-value"].textContent = formatScore(state.run.score);
+    setHudText("score-value", formatScore(state.run.score));
     const displayedBest = state.run.gameMode === "time-attack"
       ? state.run.timeAttackBest
       : state.run.bestScore;
-    if (dom["best-score-value"]) dom["best-score-value"].textContent = formatScore(displayedBest);
-    if (dom["combo-value"]) dom["combo-value"].textContent = "×" + state.run.combo;
-    if (dom["lives-value"]) dom["lives-value"].textContent = formatLives(state.run.lives);
+    setHudText("best-score-value", formatScore(displayedBest));
+    setHudText("combo-value", "×" + state.run.combo);
+    setHudText("lives-value", formatLives(state.run.lives));
     const mode = getActiveGameMode();
     const timeValue = mode.durationSeconds === null
       ? Math.floor(state.timing.elapsedSeconds)
       : Math.max(0, Math.ceil(mode.durationSeconds - state.timing.elapsedSeconds));
-    if (dom["time-value"]) dom["time-value"].textContent = String(timeValue).padStart(2, "0");
-    if (dom["time-label"]) dom["time-label"].textContent = mode.durationSeconds === null ? "TIME" : "TIME LEFT";
-    if (dom["mode-label"]) dom["mode-label"].textContent = state.run.mode === "challenge-duel"
+    setHudText("time-value", String(timeValue).padStart(2, "0"));
+    setHudText("time-label", mode.durationSeconds === null ? "TIME" : "TIME LEFT");
+    setHudText("mode-label", state.run.mode === "challenge-duel"
       ? "CHALLENGE DUEL · CLASSIC RUSH"
       : mode.durationSeconds === null
         ? "CLASSIC RUSH · ENDLESS"
-        : "TIME ATTACK · 60 SECONDS";
-    if (dom["final-score-value"]) dom["final-score-value"].textContent = formatScore(state.run.score);
+        : "TIME ATTACK · 60 SECONDS");
+    setHudText("final-score-value", formatScore(state.run.score));
+    const chase = dom["record-chase"];
+    const progress = dom["record-progress"];
+    const isArcade = state.run.mode === "arcade";
+    if (chase) chase.hidden = !isArcade;
+    if (isArcade && progress) {
+      const target = displayedBest > 0 ? displayedBest + 1 : 100;
+      const value = Math.min(target, Math.floor(state.run.score));
+      if (progress.max !== target) progress.max = target;
+      if (progress.value !== value) progress.value = value;
+      setHudText("record-target", state.run.score >= target
+        ? (displayedBest > 0 ? "RECORD BEATEN!" : "FIRST TARGET REACHED!")
+        : (displayedBest > 0 ? "NEXT BEST: " : "FIRST TARGET: ") + formatScore(target));
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -736,6 +762,7 @@
     }
 
     state.screen = screenId;
+    document.body.classList.toggle("is-arcade", screenId === "game-screen");
     return true;
   }
 
@@ -1534,6 +1561,11 @@
     ctx.fillStyle = "rgba(217, 182, 117, 0.34)";
     ctx.fillRect(x - halo, y - Math.round(halo * 0.8), halo * 2, Math.round(halo * 1.6));
 
+    // Wrapper ends stay inside the existing visual footprint.
+    ctx.fillStyle = COLORS.cranberry;
+    const wrap = Math.max(2, Math.round(r * 0.32));
+    ctx.fillRect(x - r - wrap, y - wrap, wrap, wrap * 2);
+    ctx.fillRect(x + r, y - wrap, wrap, wrap * 2);
     // Crisp ivory peppermint disc with cranberry swirl cross
     ctx.fillStyle = COLORS.ivory;
     ctx.fillRect(x - r, y - Math.round(r * 0.7), r * 2, Math.round(r * 1.4));
@@ -2325,6 +2357,10 @@
       challenge: state.run.challenge,
     });
     document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
+    if (dom["run-summary"]) dom["run-summary"].hidden = detail.mode !== "arcade";
+    setHudText("run-candies", detail.candies);
+    setHudText("run-combo", "×" + detail.bestCombo);
+    setHudText("restart-button", detail.mode === "arcade" ? "PLAY AGAIN · BEAT YOUR BEST" : "PLAY AGAIN");
 
     showScreen("game-over-screen");
   }
@@ -2358,7 +2394,7 @@
 
     if (state.screen === "home-screen" && key === "Enter") {
       // Let focused menu buttons receive their native keyboard activation.
-      if (event.target && String(event.target.tagName).toUpperCase() === "BUTTON") return;
+      if (event.target && ["BUTTON", "SUMMARY", "A"].includes(String(event.target.tagName).toUpperCase())) return;
       event.preventDefault();
       startGame();
       return;
@@ -4690,4 +4726,152 @@
   } else {
     init();
   }
+})();
+
+// Home cabinet artwork and practice are independent of the scored engine.
+(function () {
+  "use strict";
+  const byId = (id) => document.getElementById(id);
+
+  function drawHomeArtwork() {
+    const canvas = byId("home-art");
+    if (!canvas) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.save();
+    context.scale(4, 4);
+    const rect = (x, y, w, h, color) => {
+      context.fillStyle = color;
+      context.fillRect(x, y, w, h);
+    };
+    const polygon = (points, color) => {
+      context.fillStyle = color;
+      context.beginPath();
+      points.forEach(([x, y], i) => i === 0 ? context.moveTo(x, y) : context.lineTo(x, y));
+      context.closePath();
+      context.fill();
+    };
+    rect(0, 0, 160, 75, "#0d2435");
+    rect(0, 27, 160, 25, "#193d45");
+    for (let i = 0; i < 38; i++) {
+      const x = (i * 47 + 7) % 160;
+      const y = (i * 19 + 3) % 39;
+      rect(x, y, 1, 1, i % 3 ? "#a8d2cb" : "#ffe4a2");
+    }
+    rect(109, 9, 27, 27, "#254951");
+    rect(112, 6, 21, 33, "#254951");
+    rect(115, 11, 15, 23, "#f5edd9");
+    rect(111, 15, 23, 15, "#f5edd9");
+    rect(112, 13, 3, 17, "#d9b675");
+    polygon([[0,49],[27,19],[51,41],[80,15],[110,45],[143,21],[160,43],[160,75],[0,75]], "#335c60");
+    polygon([[16,31],[27,19],[39,30],[29,27],[24,31],[24,27]], "#bfd7d3");
+    polygon([[64,30],[80,15],[94,29],[82,25],[77,29],[75,25]], "#bfd7d3");
+    polygon([[132,32],[143,21],[155,34],[143,29]], "#bfd7d3");
+    polygon([[0,52],[24,46],[57,52],[104,44],[160,52],[160,75],[0,75]], "#a9c6bf");
+    rect(0, 65, 160, 10, "#e3e9d8");
+    const house = (x, y, color) => {
+      rect(x, y, 17, 13, color);
+      polygon([[x-2,y],[x+8,y-10],[x+19,y]], "#172f34");
+      polygon([[x-2,y-1],[x+8,y-11],[x+19,y-1],[x+15,y-1],[x+8,y-8],[x+2,y-1]], "#e3e9d8");
+      rect(x+3,y+3,4,5,"#ffe4a2");
+      rect(x+11,y+3,3,5,"#ffe4a2");
+      rect(x+8,y+7,3,6,"#193a34");
+    };
+    house(12,54,"#9d3947"); house(130,53,"#254e43");
+    const tree = (x,y) => {
+      rect(x-1,y-4,3,5,"#65473c");
+      polygon([[x,y-27],[x+10,y-8],[x+6,y-8],[x+12,y-1],[x-12,y-1],[x-6,y-8],[x-10,y-8]],"#143b35");
+      rect(x-4,y-12,4,1,"#e3e9d8"); rect(x+2,y-7,4,1,"#e3e9d8");
+      rect(x-3,y-6,1,1,"#ffe4a2");
+    };
+    tree(6,69); tree(44,66); tree(151,70);
+    // The campaign hero: a flying gift-loaded sleigh and its golden trail.
+    rect(43,40,15,1,"#d9b675"); rect(36,43,14,1,"#d9b675"); rect(64,38,8,1,"#f5edd9");
+    rect(56,45,51,3,"#0e292b");
+    rect(52,42,54,3,"#d9b675"); rect(51,39,3,5,"#d9b675");
+    rect(67,39,3,4,"#d9b675"); rect(95,39,3,4,"#d9b675");
+    polygon([[54,28],[69,28],[72,34],[100,34],[105,25],[109,25],[106,39],[58,39]],"#a52235");
+    rect(57,35,47,2,"#d9b675");
+    rect(58,23,13,10,"#2d705a"); rect(63,23,2,10,"#f5edd9"); rect(58,27,13,2,"#f5edd9");
+    rect(73,27,10,7,"#f5edd9"); rect(77,27,2,7,"#a52235");
+    rect(85,22,11,12,"#a52235"); rect(86,17,9,6,"#f5cfa8");
+    rect(85,15,11,3,"#a52235"); rect(84,13,6,2,"#a52235"); rect(82,13,3,3,"#f5edd9");
+    rect(86,21,10,3,"#f5edd9"); rect(86,30,10,2,"#f5edd9");
+    rect(94,19,1,1,"#0d2435");
+    context.restore();
+  }
+
+  function init() {
+    drawHomeArtwork();
+    const settings = document.querySelector(".run-settings");
+    const summary = byId("selection-summary");
+    const names = {
+      "classic-rush":"Classic Rush", "time-attack":"Time Attack",
+      "silent-village":"Silent Village", "midnight-sky":"Midnight Sky", "aurora-peaks":"Aurora Peaks",
+      "santas-sleigh":"Sleigh", reindeer:"Reindeer", "noel-express":"NOËL Express"
+    };
+    function updateSelection() {
+      const selected = ["selected-mode", "selected-world", "selected-vehicle"].map((name) => {
+        const radio = document.querySelector('input[name="' + name + '"]:checked');
+        return radio ? names[radio.value] : "";
+      });
+      if (summary) summary.textContent = selected.filter(Boolean).join(" · ");
+    }
+    if (settings) settings.addEventListener("change", updateSelection);
+    updateSelection();
+
+    const lanes = Array.from(document.querySelectorAll(".practice-lane"));
+    const message = byId("practice-message");
+    const count = byId("practice-count");
+    const left = byId("practice-left");
+    const right = byId("practice-right");
+    const play = byId("practice-play");
+    if (lanes.length !== 3 || !message || !count || !left || !right || !play) return;
+    const lessons = [
+      { item: 2, type: "candy", target: 2, text: "Move right to collect a peppermint." },
+      { item: 2, type: "hazard", target: 1, text: "Move left to dodge the gift obstacle." },
+      { item: 0, type: "candy", target: 0, text: "Move left again. Collect candy to build your combo." }
+    ];
+    let step = 0;
+    let lane = 1;
+    function renderPractice() {
+      lanes.forEach((element, i) => {
+        element.toggleAttribute("data-player", i === lane);
+        element.removeAttribute("data-item");
+      });
+      const lesson = lessons[step];
+      if (lesson) lanes[lesson.item].dataset.item = lesson.type;
+      message.textContent = lesson ? lesson.text : "Ready! Now beat your best in the real run.";
+      count.textContent = lesson ? (step + 1) + " OF 3" : "READY";
+      left.disabled = !lesson || lane === 0;
+      right.disabled = !lesson || lane === 2;
+      play.hidden = Boolean(lesson);
+    }
+    function move(direction) {
+      if (step === lessons.length) return;
+      lane = Math.max(0, Math.min(2, lane + direction));
+      if (lane === lessons[step].target) step++;
+      renderPractice();
+    }
+    function reset() {
+      step = 0;
+      lane = 1;
+      renderPractice();
+    }
+    left.addEventListener("click", () => move(-1));
+    right.addEventListener("click", () => move(1));
+    byId("practice-reset").addEventListener("click", reset);
+    byId("instructions-button").addEventListener("click", reset);
+    play.addEventListener("click", () => byId("play-button").click());
+    document.addEventListener("keydown", (event) => {
+      if (byId("instructions-screen").hidden || event.repeat) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        move(event.key === "ArrowLeft" ? -1 : 1);
+      }
+    });
+    reset();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
+  else init();
 })();

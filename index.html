@@ -29,28 +29,13 @@
     </div>
 
     <section id="home-screen" class="screen home-screen" aria-labelledby="game-title">
-      <div class="sky-scene" aria-hidden="true">
-        <div class="moon"></div>
-        <div class="starfield">✦　·　✧　　 ·　✦　　✧　·　✦　　·　✧</div>
-        <div class="mountain mountain-back"></div>
-        <div class="mountain mountain-front"></div>
-        <div class="village">
-          <span class="cottage cottage-one"><i></i></span>
-          <span class="cottage cottage-two"><i></i></span>
-          <span class="pine pine-one">▲</span>
-          <span class="pine pine-two">▲</span>
-          <span class="pine pine-three">▲</span>
-        </div>
-        <div class="snow-ground"></div>
-        <div class="sleigh" aria-hidden="true"><span>🛷</span><b>✦</b></div>
-      </div>
-
       <div class="title-lockup">
         <p class="eyebrow">A CHRISTMAS EVE ARCADE ADVENTURE</p>
         <h1 id="game-title" class="game-logo">NOËL</h1>
         <p class="game-subtitle">CHRISTMAS <span>RUSH</span></p>
         <div class="pixel-rule"><span>✦</span></div>
-        <p class="tagline">CHASE THE MAGIC. BEAT YOUR BEST.</p>
+        <p class="tagline">Collect peppermint. Dodge trouble. Beat your best.</p>
+        <canvas id="home-art" width="640" height="300" role="img" aria-label="A pixel-art sleigh delivering gifts across a snowy village beneath a golden moon"></canvas>
       </div>
 
 
@@ -60,22 +45,27 @@
           <span class="menu-cursor" aria-hidden="true">▶</span><span>START GAME</span><kbd>ENTER</kbd>
         </button>
         <button id="instructions-button" class="menu-button" type="button">
-          <span class="menu-cursor" aria-hidden="true">▶</span><span>HOW TO PLAY</span><kbd>02</kbd>
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>HOW TO PLAY</span>
         </button>
         <button id="leaderboard-button" class="menu-button" type="button">
-          <span class="menu-cursor" aria-hidden="true">▶</span><span>HALL OF FAME</span><kbd>03</kbd>
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>HALL OF FAME</span>
         </button>
         <button id="achievement-button" class="menu-button" type="button">
-          <span class="menu-cursor" aria-hidden="true">▶</span><span>CHRISTMAS TREE</span><kbd>04</kbd>
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>CHRISTMAS TREE</span>
         </button>
+        <details class="extra-menu">
+          <summary>PLAY WITH A FRIEND</summary>
         <button id="local-duel-button" class="menu-button" type="button">
-          <span class="menu-cursor" aria-hidden="true">▶</span><span>LOCAL DUEL · 2 PLAYERS</span><kbd>05</kbd>
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>LOCAL DUEL · 2 PLAYERS</span>
         </button>
         <button id="challenge-duel-button" class="menu-button" type="button">
-          <span class="menu-cursor" aria-hidden="true">▶</span><span>CHALLENGE DUEL · CODE</span><kbd>06</kbd>
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>CHALLENGE DUEL · CODE</span>
         </button>
+        </details>
       </nav>
 
+      <details class="run-settings">
+        <summary> CUSTOMIZE RUN <span id="selection-summary">Classic Rush · Silent Village · Sleigh</span></summary>
       <fieldset class="arcade-mode-picker" aria-describedby="arcade-mode-help">
         <legend>SELECT ARCADE MODE</legend>
         <label class="arcade-mode-option">
@@ -168,6 +158,7 @@
         <p class="vehicle-picker-note">VEHICLE PREVIEW: your selected ride is drawn in the game.</p>
       </section>
 
+      </details>
       <div class="home-footer">
         <span class="blink">PRESS ENTER TO START</span>
         <span class="footer-separator">✦</span>
@@ -187,6 +178,10 @@
         <div class="stat"><dt>LIVES</dt><dd id="lives-value">♥ ♥ ♥</dd></div>
         <div class="stat"><dt id="time-label">TIME</dt><dd id="time-value">00</dd></div>
       </dl>
+      <div id="record-chase" class="record-chase" hidden>
+        <span id="record-target">FIRST TARGET: 000100</span>
+        <progress id="record-progress" value="0" max="100" aria-label="Progress toward next personal best"></progress>
+      </div>
       <div class="game-stage">
         <canvas id="game-canvas" width="800" height="600" aria-label="NOËL game area"></canvas>
         <div id="pause-overlay" class="game-overlay" hidden>
@@ -211,6 +206,21 @@
         <div class="instruction-tile"><strong>🍬</strong><span>COLLECT PEPPERMINTS</span></div>
         <div class="instruction-tile"><strong>✦</strong><span>BUILD YOUR COMBO</span></div>
       </div>
+      <section class="practice-panel" aria-labelledby="practice-title">
+        <h3 id="practice-title">TRY THE CONTROLS</h3>
+        <p id="practice-message" role="status">Move right to collect a peppermint.</p>
+        <div class="practice-track" aria-hidden="true">
+          <div class="practice-lane"></div><div class="practice-lane"></div><div class="practice-lane"></div>
+        </div>
+        <div class="practice-actions">
+          <button id="practice-left" class="control-button" type="button" aria-label="Practice moving left">◀</button>
+          <span id="practice-count">1 OF 3</span>
+          <button id="practice-right" class="control-button" type="button" aria-label="Practice moving right">▶</button>
+        </div>
+        <button id="practice-play" class="action-button" type="button" hidden>START REAL RUN</button>
+        <button id="practice-reset" class="text-button" type="button">RESET PRACTICE</button>
+        <p class="practice-note">Practice only · No score is saved.</p>
+      </section>
       <button id="instructions-back-button" class="text-button" type="button">BACK TO MENU</button>
     </section>
 
@@ -387,6 +397,10 @@
       <h2 id="game-over-title">GAME OVER</h2>
       <p id="game-over-copy" class="section-copy">Your Christmas run is in the books.</p>
       <div class="final-score"><span id="final-score-label">FINAL SCORE</span><strong id="final-score-value">000000</strong></div>
+      <div id="run-summary" class="run-summary" hidden>
+        <span><strong id="run-candies">0</strong> PEPPERMINTS</span>
+        <span><strong id="run-combo">×1</strong> BEST COMBO</span>
+      </div>
       <div id="duel-run-result" class="duel-run-result" hidden>
         <p id="duel-run-instructions" class="duel-pass-note"></p>
         <button id="duel-next-button" class="action-button" type="button">PLAYER 2 READY</button>
@@ -398,6 +412,8 @@
         <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
         <p id="save-score-status" class="score-save-status" role="status" aria-live="polite"></p>
       </div>
+      <button id="restart-button" class="action-button replay-button" type="button">PLAY AGAIN</button>
+      <button id="home-button" class="text-button" type="button">MAIN MENU</button>
       <section id="postcard-panel" class="postcard-panel" hidden aria-labelledby="postcard-title">
         <p class="eyebrow">A LITTLE CHRISTMAS KEEPSAKE</p>
         <h3 id="postcard-title">YOUR NOËL SCORE POSTCARD</h3>
@@ -417,8 +433,6 @@
 
       <p id="achievement-feedback" class="achievement-feedback" role="status" aria-live="polite"></p>
       <button id="challenge-results-button" class="action-button" type="button" hidden>VIEW CHALLENGE RESULTS</button>
-      <button id="restart-button" class="text-button" type="button">PLAY AGAIN</button>
-      <button id="home-button" class="text-button" type="button">MAIN MENU</button>
     </section>
 
     <div class="cabinet-bottomline">
