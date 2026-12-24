@@ -378,6 +378,39 @@
         <label class="postcard-fallback-label" for="postcard-fallback" hidden>MANUAL COPY FALLBACK</label>
         <textarea id="postcard-fallback" class="postcard-fallback" rows="5" readonly hidden aria-label="Postcard text for manual copying"></textarea>
       </section>
+      <section id="challenge-results-panel" class="challenge-results-panel" hidden aria-labelledby="challenge-results-title">
+        <p class="eyebrow">OFFLINE CHALLENGE · LOCAL RECORD</p>
+        <h3 id="challenge-results-title">YOUR CHALLENGE RESULTS</h3>
+        <p id="challenge-result-summary" class="challenge-result-summary" role="status" aria-live="polite">Your best attempt for this course will appear here.</p>
+
+        <div class="challenge-result-stats">
+          <div><span>BEST SURVIVAL</span><strong id="challenge-best-time">—</strong></div>
+          <div><span>DISTANCE</span><strong id="challenge-best-distance">—</strong></div>
+          <div><span>SCORE</span><strong id="challenge-best-score">—</strong></div>
+          <div><span>ATTEMPTS</span><strong id="challenge-attempt-count">0</strong></div>
+        </div>
+
+        <label class="challenge-field-label" for="challenge-result-code">YOUR BEST RESULT CODE</label>
+        <input id="challenge-result-code" class="challenge-code-input" type="text" readonly value="" aria-label="Your best challenge result code">
+        <div class="duel-actions">
+          <button id="challenge-result-copy-button" class="action-button" type="button">COPY RESULT CODE</button>
+        </div>
+        <p id="challenge-result-status" class="challenge-status" role="status" aria-live="polite"></p>
+
+        <div class="challenge-history-wrap">
+          <h4>RECENT ATTEMPTS ON THIS COURSE</h4>
+          <ol id="challenge-attempt-history" class="challenge-attempt-history"></ol>
+        </div>
+
+        <div class="challenge-opponent-panel">
+          <h4>COMPARE WITH THE OTHER PLAYER</h4>
+          <label class="challenge-field-label" for="challenge-opponent-code">PASTE THEIR RESULT CODE</label>
+          <input id="challenge-opponent-code" class="challenge-code-input" type="text" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NR-01-SV-7KX92ABC-0003E8-0000A0-00012C-ABCD">
+          <button id="challenge-compare-button" class="action-button" type="button">VALIDATE &amp; COMPARE</button>
+          <p id="challenge-comparison" class="challenge-comparison" role="status" aria-live="polite">Enter the other player's result code to compare.</p>
+        </div>
+        <p class="challenge-integrity-note">Result codes include a typo-check checksum, not proof of a genuine run. Scores are manually shared and can be edited or recreated; this offline comparison is not anti-cheat verified.</p>
+      </section>
       <p id="achievement-feedback" class="achievement-feedback" role="status" aria-live="polite"></p>
       <button id="restart-button" class="text-button" type="button">PLAY AGAIN</button>
       <button id="home-button" class="text-button" type="button">MAIN MENU</button>
