@@ -127,6 +127,22 @@
     }),
   });
 
+  // Shared arcade mode registry. Time Attack changes only the run duration;
+  // movement, collision, scoring, lives and difficulty remain the canonical rules.
+  const GAME_MODES = Object.freeze({
+    "classic-rush": Object.freeze({
+      id: "classic-rush",
+      label: "CLASSIC RUSH",
+      durationSeconds: null,
+    }),
+    "time-attack": Object.freeze({
+      id: "time-attack",
+      label: "TIME ATTACK",
+      durationSeconds: 60,
+    }),
+  });
+  const DEFAULT_GAME_MODE_ID = "classic-rush";
+
   // Configuration-driven worlds (shared render pipeline, identical physics & scoring)
   const DEFAULT_WORLD_ID = "silent-village";
   const WORLDS = Object.freeze({
@@ -276,6 +292,8 @@
   const OPTIONAL_DOM_IDS = Object.freeze([
     "lives-value",
     "time-value",
+    "mode-label",
+    "time-label",
   ]);
 
   // --------------------------------------------------------------------------
@@ -350,10 +368,12 @@
     run: {
       counter: 0,
       mode: "arcade",
+      gameMode: DEFAULT_GAME_MODE_ID,
       activeRunId: null,
       gameOverDispatched: false,
       score: 0,
       bestScore: 0,
+      timeAttackBest: 0,
       combo: 1,
       bestCombo: 1,
       comboTimer: 0,
@@ -387,6 +407,22 @@
     }
     const checked = document.querySelector('input[name="selected-world"]:checked');
     return resolveWorldId(checked && checked.value);
+  }
+
+  function resolveGameModeId(candidate) {
+    return typeof candidate === "string" && Object.prototype.hasOwnProperty.call(GAME_MODES, candidate)
+      ? candidate
+      : DEFAULT_GAME_MODE_ID;
+  }
+
+  function readSelectedGameModeId() {
+    if (typeof document.querySelector !== "function") return DEFAULT_GAME_MODE_ID;
+    const checked = document.querySelector('input[name="selected-mode"]:checked');
+    return resolveGameModeId(checked && checked.value);
+  }
+
+  function getActiveGameMode() {
+    return GAME_MODES[resolveGameModeId(state.run.gameMode)];
   }
 
   function resolveVehicleId(candidate) {
@@ -564,17 +600,6 @@
     return "run-" + Date.now() + "-" + state.run.counter + "-" + rand;
   }
 
-  function syncExternalBestScore() {
-    // Respect higher personal best written into #best-score-value by Karthik's persistence module
-    const el = dom["best-score-value"];
-    if (!el) return;
-    const rawText = String(el.textContent || "").replace(/[^\d]/g, "");
-    const domBest = parseInt(rawText, 10);
-    if (Number.isFinite(domBest) && domBest > state.run.bestScore) {
-      state.run.bestScore = domBest;
-    }
-  }
-
   function handleBestScoreSync(event) {
     const incoming = Number(event && event.detail && event.detail.bestScore);
     if (Number.isFinite(incoming) && incoming > state.run.bestScore) {
@@ -583,13 +608,31 @@
     }
   }
 
+  function handleTimeAttackBestSync(event) {
+    const incoming = Number(event && event.detail && event.detail.bestScore);
+    if (Number.isFinite(incoming) && incoming > state.run.timeAttackBest) {
+      state.run.timeAttackBest = Math.floor(incoming);
+      updateHud();
+    }
+  }
+
   function updateHud() {
-    syncExternalBestScore();
     if (dom["score-value"]) dom["score-value"].textContent = formatScore(state.run.score);
-    if (dom["best-score-value"]) dom["best-score-value"].textContent = formatScore(state.run.bestScore);
+    const displayedBest = state.run.gameMode === "time-attack"
+      ? state.run.timeAttackBest
+      : state.run.bestScore;
+    if (dom["best-score-value"]) dom["best-score-value"].textContent = formatScore(displayedBest);
     if (dom["combo-value"]) dom["combo-value"].textContent = "×" + state.run.combo;
     if (dom["lives-value"]) dom["lives-value"].textContent = formatLives(state.run.lives);
-    if (dom["time-value"]) dom["time-value"].textContent = String(Math.floor(state.timing.elapsedSeconds)).padStart(2, "0");
+    const mode = getActiveGameMode();
+    const timeValue = mode.durationSeconds === null
+      ? Math.floor(state.timing.elapsedSeconds)
+      : Math.max(0, Math.ceil(mode.durationSeconds - state.timing.elapsedSeconds));
+    if (dom["time-value"]) dom["time-value"].textContent = String(timeValue).padStart(2, "0");
+    if (dom["time-label"]) dom["time-label"].textContent = mode.durationSeconds === null ? "TIME" : "TIME LEFT";
+    if (dom["mode-label"]) dom["mode-label"].textContent = mode.durationSeconds === null
+      ? "CLASSIC RUSH · ENDLESS"
+      : "TIME ATTACK · 60 SECONDS";
     if (dom["final-score-value"]) dom["final-score-value"].textContent = formatScore(state.run.score);
   }
 
@@ -1873,6 +1916,14 @@
     state.timing.elapsedSeconds += stepDt;
     state.timing.stepCount += 1;
 
+    // Time Attack counts only fixed simulation steps; pause stops this function.
+    const modeDuration = getActiveGameMode().durationSeconds;
+    if (modeDuration !== null && state.timing.elapsedSeconds >= modeDuration) {
+      state.timing.elapsedSeconds = modeDuration;
+      endGame();
+      return;
+    }
+
     // Gradual, capped difficulty progression
     state.spawner.speed = computeSpeedForElapsed(state.timing.elapsedSeconds);
 
@@ -2036,6 +2087,10 @@
       document.documentElement.dataset.noelRunMode === "local-duel"
       ? "local-duel"
       : "arcade";
+    // Local Duel intentionally retains its original endless three-life rules.
+    state.run.gameMode = state.run.mode === "local-duel"
+      ? DEFAULT_GAME_MODE_ID
+      : readSelectedGameModeId();
     resetRunState();
     transitionTo(GAME_STATES.PLAYING);
 
@@ -2044,6 +2099,7 @@
       detail: Object.freeze({
         runId: state.run.activeRunId,
         mode: state.run.mode,
+        gameMode: state.run.gameMode,
         worldId: state.worldId,
         vehicleId: state.vehicleId,
       }),
@@ -2110,6 +2166,7 @@
         detail: Object.freeze({
           runId: state.run.activeRunId,
           mode: state.run.mode,
+          gameMode: state.run.gameMode,
         }),
       }));
     }
@@ -2139,8 +2196,12 @@
     state.input.rightHeld = false;
     transitionTo(GAME_STATES.GAME_OVER);
 
-    // Local duel results are compared only inside the duel, never as arcade personal bests.
-    if (state.run.mode !== "local-duel" && state.run.score > state.run.bestScore) {
+    // Only Classic Rush updates the legacy arcade personal-best display.
+    if (
+      state.run.mode !== "local-duel" &&
+      state.run.gameMode === "classic-rush" &&
+      state.run.score > state.run.bestScore
+    ) {
       state.run.bestScore = state.run.score;
     }
 
@@ -2159,6 +2220,7 @@
       worldId: state.worldId,
       vehicleId: state.vehicleId,
       mode: state.run.mode,
+      gameMode: state.run.gameMode,
     });
     document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
 
@@ -2388,6 +2450,7 @@
     }
 
     document.addEventListener("noel:bestscore", handleBestScoreSync);
+    document.addEventListener("noel:timeattackbest", handleTimeAttackBestSync);
     document.addEventListener("keydown", handleKeyDown);
     document.addEventListener("keyup", handleKeyUp);
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -2460,7 +2523,8 @@
 
   let entries = [];
   let savedRunIds = [];
-  let personalBest = 0;
+  let personalBest = 0; // Legacy "best" remains the Classic Rush personal best.
+  let timeAttackBest = 0;
   let pendingRun = null;
   let storageAvailable = true;
 
@@ -2501,20 +2565,28 @@
       name,
       score,
       savedAt: Number.isSafeInteger(value.savedAt) && value.savedAt >= 0 ? value.savedAt : 0,
+      // Migrate both current names and the earlier PR #15 / #17 mode identifiers.
+      gameMode: value.gameMode === "time-attack" || value.mode === "time_attack"
+        ? "time-attack"
+        : "classic-rush",
     };
   }
 
   function rankEntries(rows) {
     const seen = new Set();
-    return rows
+    const normalized = rows
       .map(normalizeEntry)
       .filter((entry) => {
         if (!entry || seen.has(entry.runId)) return false;
         seen.add(entry.runId);
         return true;
       })
-      .sort((a, b) => b.score - a.score || a.savedAt - b.savedAt)
-      .slice(0, MAX_ENTRIES);
+      .sort((a, b) => b.score - a.score || a.savedAt - b.savedAt);
+    // Keep up to ten records per incompatible scoring category.
+    return [
+      ...normalized.filter((entry) => entry.gameMode === "classic-rush").slice(0, MAX_ENTRIES),
+      ...normalized.filter((entry) => entry.gameMode === "time-attack").slice(0, MAX_ENTRIES),
+    ];
   }
 
   function load() {
@@ -2537,15 +2609,21 @@
       savedRunIds = savedRunIds.slice(-MAX_SAVED_RUN_IDS);
 
       const storedBest = safeScore(data.best);
+      const storedTimeAttackBest = safeScore(data.timeAttackBest);
       personalBest = Math.max(
         storedBest === null ? 0 : storedBest,
-        ...entries.map((entry) => entry.score)
+        ...entries.filter((entry) => entry.gameMode === "classic-rush").map((entry) => entry.score)
+      );
+      timeAttackBest = Math.max(
+        storedTimeAttackBest === null ? 0 : storedTimeAttackBest,
+        ...entries.filter((entry) => entry.gameMode === "time-attack").map((entry) => entry.score)
       );
     } catch (_) {
       storageAvailable = false;
       entries = [];
       savedRunIds = [];
       personalBest = 0;
+      timeAttackBest = 0;
     }
   }
 
@@ -2556,6 +2634,7 @@
         entries,
         savedRunIds: savedRunIds.slice(-MAX_SAVED_RUN_IDS),
         best: personalBest,
+        timeAttackBest,
       }));
       storageAvailable = true;
       return true;
@@ -2576,6 +2655,12 @@
     }
   }
 
+  function syncTimeAttackBest() {
+    document.dispatchEvent(new CustomEvent("noel:timeattackbest", {
+      detail: { bestScore: timeAttackBest },
+    }));
+  }
+
   function setStatus(message) {
     const status = byId("save-score-status");
     if (status) status.textContent = message;
@@ -2587,22 +2672,34 @@
     if (!list) return;
 
     list.textContent = "";
-    entries.forEach((entry, index) => {
+    const filter = byId("leaderboard-mode-filter");
+    const selectedMode = filter && filter.value === "time-attack" ? "time-attack" : "classic-rush";
+    const visibleEntries = entries.filter((entry) => entry.gameMode === selectedMode);
+    visibleEntries.forEach((entry, index) => {
       const item = document.createElement("li");
       const rank = document.createElement("span");
       const initials = document.createElement("span");
+      const mode = document.createElement("span");
       const score = document.createElement("strong");
 
       rank.textContent = String(index + 1).padStart(2, "0");
       initials.textContent = entry.name;
+      mode.className = "leaderboard-mode";
+      mode.textContent = entry.gameMode === "time-attack" ? "TIME ATTACK" : "CLASSIC RUSH";
       score.textContent = String(entry.score).padStart(6, "0");
       item.appendChild(rank);
       item.appendChild(initials);
+      item.appendChild(mode);
       item.appendChild(score);
       list.appendChild(item);
     });
 
-    if (empty) empty.hidden = entries.length > 0;
+    if (empty) {
+      empty.hidden = visibleEntries.length > 0;
+      empty.textContent = selectedMode === "time-attack"
+        ? "NO TIME ATTACK RECORDS YET. START A 60-SECOND RUN!"
+        : "NO CLASSIC RUSH RECORDS YET. MAKE THE FIRST ONE!";
+    }
   }
 
   function handleInitialsInput() {
@@ -2623,6 +2720,7 @@
       distance: payload.distance,
       candies: payload.candies,
       bestCombo: payload.bestCombo,
+      gameMode: payload.gameMode === "time-attack" ? "time-attack" : "classic-rush",
     });
 
     const input = byId("player-name");
@@ -2635,9 +2733,14 @@
       button.textContent = alreadySaved ? "ALREADY SAVED" : "SAVE SCORE";
     }
 
-    personalBest = Math.max(personalBest, pendingRun.score);
+    if (pendingRun.gameMode === "time-attack") {
+      timeAttackBest = Math.max(timeAttackBest, pendingRun.score);
+    } else {
+      personalBest = Math.max(personalBest, pendingRun.score);
+    }
     persist();
     syncPersonalBest();
+    syncTimeAttackBest();
     renderLeaderboard();
 
     setStatus(alreadySaved
@@ -2671,6 +2774,7 @@
       runId: pendingRun.runId,
       name: initials,
       score: pendingRun.score,
+      gameMode: pendingRun.gameMode,
       savedAt: Date.now(),
     };
 
@@ -2685,7 +2789,9 @@
       button.textContent = persisted ? "SCORE SAVED" : "SAVED THIS SESSION";
     }
 
-    const madeTopTen = entries.some((entry) => entry.runId === pendingRun.runId);
+    const madeTopTen = entries.some((entry) =>
+      entry.runId === pendingRun.runId && entry.gameMode === pendingRun.gameMode
+    );
     if (!persisted) {
       setStatus("SAVED FOR THIS SESSION. BROWSER STORAGE IS UNAVAILABLE.");
     } else if (madeTopTen) {
@@ -2698,12 +2804,15 @@
   function initLeaderboard() {
     load();
     syncPersonalBest();
+    syncTimeAttackBest();
     renderLeaderboard();
 
     const input = byId("player-name");
     const button = byId("save-score-button");
     const hallOfFame = byId("leaderboard-button");
+    const modeFilter = byId("leaderboard-mode-filter");
 
+    if (modeFilter) modeFilter.addEventListener("change", renderLeaderboard);
     if (button) {
       button.disabled = true;
       button.addEventListener("click", saveScore);
@@ -2722,8 +2831,10 @@
       entries = [];
       savedRunIds = [];
       personalBest = 0;
+      timeAttackBest = 0;
       load();
       syncPersonalBest();
+      syncTimeAttackBest();
       renderLeaderboard();
     });
   }
@@ -2886,6 +2997,7 @@
       candies: detail.candies,
       bestCombo: Math.min(MAX_COMBO, detail.bestCombo),
       mode: detail.mode === "local-duel" ? "local-duel" : "arcade",
+      gameMode: detail.gameMode === "time-attack" ? "time-attack" : "classic-rush",
       worldId: WORLD_IDS.includes(detail.worldId) ? detail.worldId : null,
       vehicleId: VEHICLE_IDS.includes(detail.vehicleId) ? detail.vehicleId : null,
     };
@@ -3027,8 +3139,8 @@
       progress.vehicles.push(run.vehicleId);
     }
 
-    // Duel scores are intentionally excluded from the arcade personal-best milestone.
-    if (run.mode !== "local-duel") {
+    // Only a Classic Rush result can improve the Classic Rush personal-best milestone.
+    if (run.mode !== "local-duel" && run.gameMode !== "time-attack") {
       if (progress.personalBestSeen > 0 && run.score > progress.personalBestSeen) {
         progress.personalBestEarned = true;
       }
