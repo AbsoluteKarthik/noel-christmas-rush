@@ -71,6 +71,9 @@
         <button id="local-duel-button" class="menu-button" type="button">
           <span class="menu-cursor" aria-hidden="true">▶</span><span>LOCAL DUEL · 2 PLAYERS</span><kbd>05</kbd>
         </button>
+        <button id="challenge-duel-button" class="menu-button" type="button">
+          <span class="menu-cursor" aria-hidden="true">▶</span><span>CHALLENGE DUEL · CODE</span><kbd>06</kbd>
+        </button>
       </nav>
 
       <fieldset class="arcade-mode-picker" aria-describedby="arcade-mode-help">
@@ -276,6 +279,50 @@
         <button id="duel-start-button" class="action-button" type="button">START DUEL · PLAYER 1</button>
         <button id="duel-lobby-back-button" class="text-button" type="button">BACK TO MAIN MENU</button>
       </div>
+    </section>
+
+    <section id="challenge-lobby-screen" class="screen content-screen challenge-screen" hidden aria-labelledby="challenge-lobby-title">
+      <p class="eyebrow">OFFLINE CODE CHALLENGE · SAME COURSE</p>
+      <h2 id="challenge-lobby-title">NOËL CHALLENGE DUEL</h2>
+      <p class="section-copy">Create a code and share it with another player, or enter a code you received. Both players can play independently, whenever they are ready.</p>
+
+      <div class="challenge-rule-card">
+        <strong>HOW IT WORKS</strong>
+        <span>Same world · Same seeded obstacle course · Classic Rush rules · Unlimited attempts</span>
+        <span>Each player plays on their own device. The longest survival time wins.</span>
+      </div>
+
+      <section class="challenge-code-panel" aria-labelledby="challenge-generate-title">
+        <p class="eyebrow">PLAYER 1 · CREATE A CHALLENGE</p>
+        <h3 id="challenge-generate-title">GENERATE YOUR CODE</h3>
+        <label class="challenge-field-label" for="challenge-world-select">CHOOSE THE CHALLENGE WORLD</label>
+        <select id="challenge-world-select" class="challenge-world-select">
+          <option value="silent-village">SILENT VILLAGE</option>
+          <option value="midnight-sky">MIDNIGHT SKY</option>
+          <option value="aurora-peaks">AURORA PEAKS</option>
+        </select>
+        <div class="challenge-code-display">
+          <label class="challenge-field-label" for="challenge-generated-code">YOUR CHALLENGE CODE</label>
+          <input id="challenge-generated-code" class="challenge-code-input" type="text" readonly value="NL-01-SV-XXXXXXXX" aria-label="Generated challenge code">
+        </div>
+        <div class="duel-actions">
+          <button id="challenge-generate-button" class="action-button" type="button">GENERATE CODE</button>
+          <button id="challenge-copy-button" class="text-button" type="button">COPY CODE</button>
+        </div>
+      </section>
+
+      <section class="challenge-code-panel" aria-labelledby="challenge-join-title">
+        <p class="eyebrow">PLAYER 2 · JOIN A CHALLENGE</p>
+        <h3 id="challenge-join-title">ENTER A CHALLENGE CODE</h3>
+        <label class="challenge-field-label" for="challenge-entry-code">PASTE THE CODE HERE</label>
+        <input id="challenge-entry-code" class="challenge-code-input" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NL-01-SV-7KX92ABC" aria-describedby="challenge-status">
+        <div class="duel-actions">
+          <button id="challenge-start-button" class="action-button" type="button">VALIDATE &amp; START</button>
+          <button id="challenge-lobby-back-button" class="text-button" type="button">BACK TO MENU</button>
+        </div>
+      </section>
+      <p id="challenge-status" class="challenge-status" role="status" aria-live="polite">Generate a code or enter one shared by another player.</p>
+      <p class="challenge-integrity-note">Codes identify a course; they do not verify scores. Results are shared manually and cannot be independently authenticated offline.</p>
     </section>
 
     <section id="duel-results-screen" class="screen content-screen duel-screen" hidden aria-labelledby="duel-results-title">
