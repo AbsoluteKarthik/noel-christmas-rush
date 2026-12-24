@@ -2,13 +2,15 @@
   "use strict";
 
   /* ==========================================================================
-     NOËL — Christmas Rush | Phase A01: Game Engine Foundation
+     NOËL — Christmas Rush | Phase A02: Player Movement & Controls
      Author: Arnav Patel (Lead Gameplay Engineer)
-     Scope:  Central config, explicit HOME/PLAYING/PAUSED/GAME_OVER lifecycle,
-             logical (lane, z) coordinate system, bounded fixed-step RAF loop,
-             empty entity collections, input-state foundation, DOM validation,
-             minimal rendering foundation, and single bubbling noel:gameover.
-     Excluded (by A01 rules):
+     Scope:  A01 foundation (IIFE encapsulation, HOME/PLAYING/PAUSED/GAME_OVER
+             lifecycle, logical (lane, z) projection, bounded fixed-step RAF,
+             DOM validation, bubbling document noel:gameover) + A02 movement
+             and deduplicated controls (smooth lane interpolation, sleigh tilt,
+             keyboard repeat & input-focus guards, deduplicated directional
+             buttons, canvas swipe tracking, and blur-safe pause).
+     Excluded (by A02 rules):
              No obstacles, collision checks, candy scoring, final artwork,
              or leaderboard persistence.
      ========================================================================== */
@@ -49,6 +51,9 @@
     // Player & lane defaults
     LANE_COUNT: 3,
     DEFAULT_LANE: 1, // 0 = left, 1 = center, 2 = right
+    LANE_SWITCH_SECONDS: 0.11, // Smooth visual slide duration
+    TILT_MAX_RADIANS: 0.18, // Subtle lean during lane switch
+    SWIPE_THRESHOLD_PX: 28, // Minimum horizontal drag for swipe
     MAX_LIVES: 3,
     SCORE_DIGITS: 6,
 
@@ -124,7 +129,7 @@
       tilt: 0,
     },
 
-    // Active entity collections (obstacles/collectibles/particles empty in A01)
+    // Active entity collections (obstacles/collectibles/particles empty until A03–A04)
     entities: {
       obstacles: [],
       collectibles: [],
@@ -141,7 +146,7 @@
       stepCount: 0,
     },
 
-    // Input-state foundation (expanded in A02)
+    // Input-state foundation (active pointer guards prevent multi-touch doubles)
     input: {
       leftHeld: false,
       rightHeld: false,
@@ -400,22 +405,28 @@
     }
     ctx.setLineDash([]);
 
-    // Placeholder sleigh marker at projected logical player position
+    // Placeholder sleigh marker at projected logical player position with tilt
     const playerPos = project(state.player.visualLane, CONFIG.PLAYER_Z);
     const sleighX = Math.round(playerPos.x);
     const sleighY = Math.round(playerPos.y);
 
+    // Flat shadow on snow
     ctx.fillStyle = "rgba(13, 28, 43, 0.28)";
     ctx.fillRect(sleighX - 42, sleighY + 26, 84, 12);
 
+    // Sleigh body with subtle roll tilt during lane transitions
+    ctx.save();
+    ctx.translate(sleighX, sleighY + 4);
+    ctx.rotate(state.player.tilt);
     ctx.fillStyle = COLORS.gold;
-    ctx.fillRect(sleighX - 40, sleighY + 18, 80, 8);
+    ctx.fillRect(-40, 14, 80, 8);
     ctx.fillStyle = COLORS.cranberry;
-    ctx.fillRect(sleighX - 36, sleighY - 12, 72, 30);
+    ctx.fillRect(-36, -16, 72, 30);
     ctx.fillStyle = COLORS.gold;
-    ctx.fillRect(sleighX - 36, sleighY - 12, 72, 5);
+    ctx.fillRect(-36, -16, 72, 5);
     ctx.fillStyle = COLORS.ivory;
-    ctx.fillRect(sleighX - 18, sleighY - 26, 36, 14);
+    ctx.fillRect(-18, -30, 36, 14);
+    ctx.restore();
 
     // Pixel snow particles
     ctx.fillStyle = COLORS.ivory;
@@ -429,9 +440,26 @@
   // --------------------------------------------------------------------------
   // 7. BOUNDED FIXED-STEP ANIMATION LOOP (Single RAF Guarantee)
   // --------------------------------------------------------------------------
+  function updatePlayerMotion(stepDt) {
+    // Exponential smoothing inside fixed step = identical feel across refresh rates
+    const timeConstant = CONFIG.LANE_SWITCH_SECONDS * 0.35;
+    const alpha = 1 - Math.exp(-stepDt / Math.max(timeConstant, 0.01));
+    const diff = state.player.laneIndex - state.player.visualLane;
+
+    if (Math.abs(diff) < 0.002) {
+      state.player.visualLane = state.player.laneIndex;
+      state.player.tilt = 0;
+    } else {
+      state.player.visualLane += diff * alpha;
+      const clampedDiff = Math.max(-1, Math.min(1, diff));
+      state.player.tilt = clampedDiff * CONFIG.TILT_MAX_RADIANS;
+    }
+  }
+
   function updateFixed(stepDt) {
     state.timing.elapsedSeconds += stepDt;
     state.timing.stepCount += 1;
+    updatePlayerMotion(stepDt);
     updateSnow(stepDt);
   }
 
@@ -493,6 +521,13 @@
   // --------------------------------------------------------------------------
   // 8. PUBLIC LIFECYCLE CONTRACT
   // --------------------------------------------------------------------------
+  function clearActiveSwipe() {
+    state.input.activePointerId = null;
+    state.input.swipeStartX = 0;
+    state.input.swipeStartY = 0;
+    state.input.swipeTriggered = false;
+  }
+
   function resetRunState() {
     state.run.activeRunId = generateRunId();
     state.run.gameOverDispatched = false;
@@ -517,8 +552,7 @@
 
     state.input.leftHeld = false;
     state.input.rightHeld = false;
-    state.input.activePointerId = null;
-    state.input.swipeTriggered = false;
+    clearActiveSwipe();
   }
 
   function startGame() {
@@ -542,6 +576,7 @@
     }
 
     stopLoop();
+    clearActiveSwipe();
     transitionTo(GAME_STATES.PAUSED);
 
     if (dom["pause-overlay"]) {
@@ -571,8 +606,6 @@
       return;
     }
     state.player.laneIndex = Math.max(0, state.player.laneIndex - 1);
-    state.player.visualLane = state.player.laneIndex;
-    render();
   }
 
   function moveRight() {
@@ -580,8 +613,6 @@
       return;
     }
     state.player.laneIndex = Math.min(CONFIG.LANE_COUNT - 1, state.player.laneIndex + 1);
-    state.player.visualLane = state.player.laneIndex;
-    render();
   }
 
   function endGame() {
@@ -590,6 +621,7 @@
     }
 
     stopLoop();
+    clearActiveSwipe();
     transitionTo(GAME_STATES.GAME_OVER);
 
     if (state.run.score > state.run.bestScore) {
@@ -617,17 +649,42 @@
 
   function returnToHome() {
     stopLoop();
+    clearActiveSwipe();
     transitionTo(GAME_STATES.HOME);
     showScreen("home-screen");
   }
 
   // --------------------------------------------------------------------------
-  // 9. EVENT INITIALIZATION (Bound exactly once)
+  // 9. INPUT & EVENT INITIALIZATION (Bound once, deduplicated)
   // --------------------------------------------------------------------------
+  function isTypingTarget(target) {
+    if (!target || !target.tagName) return false;
+    const tag = String(target.tagName).toUpperCase();
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target.isContentEditable);
+  }
+
   function handleKeyDown(event) {
-    if (state.screen === "home-screen" && event.key === "Enter") {
+    // Never hijack typing inside #player-name or other form controls
+    if (isTypingTarget(event.target)) {
+      return;
+    }
+
+    // One key press = one lane switch or toggle (ignore OS auto-repeat)
+    if (event.repeat) {
+      return;
+    }
+
+    const key = event.key;
+
+    if (state.screen === "home-screen" && key === "Enter") {
       event.preventDefault();
       startGame();
+      return;
+    }
+
+    if (state.screen === "game-over-screen" && key === "Enter") {
+      event.preventDefault();
+      restartGame();
       return;
     }
 
@@ -635,13 +692,15 @@
       return;
     }
 
-    if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
+    if (key === "ArrowLeft" || key === "a" || key === "A") {
       event.preventDefault();
+      state.input.leftHeld = true;
       moveLeft();
-    } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
+    } else if (key === "ArrowRight" || key === "d" || key === "D") {
       event.preventDefault();
+      state.input.rightHeld = true;
       moveRight();
-    } else if (event.key === " " || event.key === "p" || event.key === "P" || event.key === "Escape") {
+    } else if (key === " " || key === "p" || key === "P" || key === "Escape") {
       event.preventDefault();
       if (state.status === GAME_STATES.PLAYING) {
         pauseGame();
@@ -651,8 +710,75 @@
     }
   }
 
+  function handleKeyUp(event) {
+    const key = event.key;
+    if (key === "ArrowLeft" || key === "a" || key === "A") {
+      state.input.leftHeld = false;
+    } else if (key === "ArrowRight" || key === "d" || key === "D") {
+      state.input.rightHeld = false;
+    }
+  }
+
+  function handleCanvasPointerDown(event) {
+    if (state.status !== GAME_STATES.PLAYING) return;
+    if (state.input.activePointerId !== null) return; // Ignore secondary touches
+
+    state.input.activePointerId = event.pointerId;
+    state.input.swipeStartX = event.clientX;
+    state.input.swipeStartY = event.clientY;
+    state.input.swipeTriggered = false;
+  }
+
+  function handleCanvasPointerMove(event) {
+    if (state.status !== GAME_STATES.PLAYING) return;
+    if (event.pointerId !== state.input.activePointerId || state.input.swipeTriggered) return;
+
+    const dx = event.clientX - state.input.swipeStartX;
+    const dy = event.clientY - state.input.swipeStartY;
+
+    // Require deliberate horizontal swipe (ignore mostly vertical gestures)
+    if (Math.abs(dx) >= CONFIG.SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      state.input.swipeTriggered = true;
+      if (dx < 0) {
+        moveLeft();
+      } else {
+        moveRight();
+      }
+    }
+  }
+
+  function handleCanvasPointerEnd(event) {
+    if (event.pointerId === state.input.activePointerId) {
+      clearActiveSwipe();
+    }
+  }
+
+  function bindDirectionalButton(element, action) {
+    if (!element) return;
+    // Use pointerdown for mouse/touch (zero 300ms delay) and click only for keyboard activation (detail === 0)
+    if (typeof window.PointerEvent === "function") {
+      element.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        action();
+      });
+      element.addEventListener("click", (event) => {
+        if (event.detail === 0) {
+          action();
+        }
+      });
+    } else {
+      element.addEventListener("click", action);
+    }
+  }
+
   function handleVisibilityChange() {
     if (document.hidden && state.status === GAME_STATES.PLAYING) {
+      pauseGame();
+    }
+  }
+
+  function handleWindowBlur() {
+    if (state.status === GAME_STATES.PLAYING) {
       pauseGame();
     }
   }
@@ -663,12 +789,20 @@
     if (dom["resume-button"]) dom["resume-button"].addEventListener("click", resumeGame);
     if (dom["restart-button"]) dom["restart-button"].addEventListener("click", restartGame);
     if (dom["home-button"]) dom["home-button"].addEventListener("click", returnToHome);
-    if (dom["left-button"]) dom["left-button"].addEventListener("click", moveLeft);
-    if (dom["right-button"]) dom["right-button"].addEventListener("click", moveRight);
+    bindDirectionalButton(dom["left-button"], moveLeft);
+    bindDirectionalButton(dom["right-button"], moveRight);
+
+    if (dom["game-canvas"]) {
+      dom["game-canvas"].addEventListener("pointerdown", handleCanvasPointerDown);
+      dom["game-canvas"].addEventListener("pointermove", handleCanvasPointerMove);
+      dom["game-canvas"].addEventListener("pointerup", handleCanvasPointerEnd);
+      dom["game-canvas"].addEventListener("pointercancel", handleCanvasPointerEnd);
+    }
 
     if (dom["instructions-button"]) {
       dom["instructions-button"].addEventListener("click", () => {
         stopLoop();
+        clearActiveSwipe();
         transitionTo(GAME_STATES.HOME);
         showScreen("instructions-screen");
       });
@@ -679,6 +813,7 @@
     if (dom["leaderboard-button"]) {
       dom["leaderboard-button"].addEventListener("click", () => {
         stopLoop();
+        clearActiveSwipe();
         transitionTo(GAME_STATES.HOME);
         showScreen("leaderboard-screen");
       });
@@ -688,7 +823,9 @@
     }
 
     document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keyup", handleKeyUp);
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("blur", handleWindowBlur);
   }
 
   // --------------------------------------------------------------------------
