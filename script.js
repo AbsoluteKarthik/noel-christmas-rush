@@ -3694,6 +3694,12 @@
 
   function onRunStart(event) {
     const detail = event && event.detail;
+    const panel = byId("postcard-panel");
+    if (panel) panel.hidden = true;
+    const field = byId("postcard-fallback");
+    const label = document.querySelector(".postcard-fallback-label");
+    if (field) field.hidden = true;
+    if (label) label.hidden = true;
     if (!detail || typeof detail.runId !== "string" || !detail.runId ||
         detail.mode !== "arcade") {
       activeRun = null;
@@ -3755,9 +3761,7 @@
       revealManualFallback("Postcard image generation is unavailable.");
     } else {
       const field = byId("postcard-fallback");
-      const label = document.querySelector(".postcard-fallback-label");
       if (field) field.value = postcardText;
-      if (label) label.hidden = false;
     }
     renderedRunId = detail.runId;
     activeRun = null;
