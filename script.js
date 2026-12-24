@@ -4159,7 +4159,8 @@
   "use strict";
 
   const STORAGE_KEY = "noel.challenge-results.v1";
-  const STORE_VERSION = 1;
+  const RESULT_RULESET_VERSION = 1;
+  const STORAGE_SCHEMA_VERSION = 1;
   const MAX_ENTRIES = 30;
   const MAX_HISTORY = 5;
   const MAX_METRIC = 0xFFFFFF;
@@ -4248,7 +4249,7 @@
     const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
     const match = code.match(/^NR-(\d{2})-(SV|MS|AP)-([A-HJ-NP-Z2-9]{8})-([0-9A-F]{6})-([0-9A-F]{6})-([0-9A-F]{6})-([0-9A-F]{4})$/);
     if (!match) return { ok: false, message: "INVALID RESULT CODE FORMAT." };
-    if (Number(match[1]) !== STORE_VERSION) {
+    if (Number(match[1]) !== RESULT_RULESET_VERSION) {
       return { ok: false, message: "UNSUPPORTED RESULT RULESET. THIS GAME SUPPORTS NR-01." };
     }
     const payload = code.slice(0, code.lastIndexOf("-"));
@@ -4277,7 +4278,7 @@
     const version = entry.rulesetVersion;
     const worldId = entry.worldId;
     const seedCode = safeSeed(entry.seedCode);
-    if (version !== STORE_VERSION || !WORLD_CODES[worldId] || !seedCode) return null;
+    if (version !== RESULT_RULESET_VERSION || !WORLD_CODES[worldId] || !seedCode) return null;
     const best = normalizeResult(entry.best);
     if (!best) return null;
     const attempts = Array.isArray(entry.attempts)
@@ -4306,15 +4307,15 @@
   function readStore() {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { version: STORE_VERSION, entries: [] };
+      if (!raw) return { version: STORAGE_SCHEMA_VERSION, entries: [] };
       const data = JSON.parse(raw);
-      if (!data || data.version !== STORE_VERSION || !Array.isArray(data.entries)) {
-        return { version: STORE_VERSION, entries: [] };
+      if (!data || data.version !== STORAGE_SCHEMA_VERSION || !Array.isArray(data.entries)) {
+        return { version: RESULT_RULESET_VERSION, entries: [] };
       }
       const entries = data.entries.map(sanitizeEntry).filter(Boolean);
-      return { version: STORE_VERSION, entries: entries.slice(0, MAX_ENTRIES) };
+      return { version: RESULT_RULESET_VERSION, entries: entries.slice(0, MAX_ENTRIES) };
     } catch (_) {
-      return { version: STORE_VERSION, entries: [] };
+      return { version: RESULT_RULESET_VERSION, entries: [] };
     }
   }
 
@@ -4326,7 +4327,7 @@
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .slice(0, MAX_ENTRIES);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: STORE_VERSION,
+        version: RESULT_RULESET_VERSION,
         entries,
       }));
       return true;
@@ -4515,7 +4516,7 @@
 
     if (!detail || detail.mode !== "challenge-duel" ||
         typeof detail.runId !== "string" || !detail.runId ||
-        !detail.challenge || detail.challenge.rulesetVersion !== STORE_VERSION ||
+        !detail.challenge || detail.challenge.rulesetVersion !== RESULT_RULESET_VERSION ||
         !WORLD_CODES[detail.challenge.worldId] ||
         !safeSeed(detail.challenge.seedCode) ||
         detail.worldId !== detail.challenge.worldId) return;
