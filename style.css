@@ -350,3 +350,571 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
 #player-name:invalid:not(:placeholder-shown) {
   border-color: var(--cranberry-bright);
 }
+
+
+
+/* A11 — original NOËL Christmas tree and collectible achievement ornaments. */
+.achievement-screen {
+  padding-bottom: clamp(22px, 4vw, 42px);
+}
+.achievement-overview {
+  width: min(100%, 760px);
+  margin: 22px auto 26px;
+  padding: clamp(14px, 3vw, 24px);
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(18px, 4vw, 42px);
+  border: 1px solid var(--line);
+  background: #071710bb;
+}
+.achievement-tree {
+  position: relative;
+  width: 100%;
+  max-width: 280px;
+  height: 340px;
+  justify-self: center;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 78%, rgba(217, 182, 117, .12), transparent 56%),
+    linear-gradient(180deg, rgba(7, 22, 16, .05), rgba(7, 22, 16, .35));
+}
+.tree-star {
+  position: absolute;
+  z-index: 4;
+  top: 1%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--gold-bright);
+  font: 900 34px/1 var(--pixel);
+  text-shadow: 0 0 16px rgba(255, 228, 162, .65);
+}
+.tree-layer {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(100deg, #0d3326, #256448 48%, #0d3326);
+  border: 1px solid rgba(157, 210, 169, .24);
+  filter: drop-shadow(0 7px 0 rgba(3, 13, 9, .5));
+}
+.tree-layer-top {
+  top: 12%;
+  width: 31%;
+  height: 30%;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.tree-layer-middle {
+  top: 27%;
+  width: 57%;
+  height: 36%;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: linear-gradient(100deg, #10402d, #2a7450 48%, #10402d);
+}
+.tree-layer-bottom {
+  top: 44%;
+  width: 83%;
+  height: 39%;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: linear-gradient(100deg, #0d3829, #246b48 48%, #0d3829);
+}
+.tree-trunk {
+  position: absolute;
+  z-index: -1;
+  top: 76%;
+  left: 43%;
+  width: 14%;
+  height: 17%;
+  background: linear-gradient(90deg, #5a3020, #9b6037, #5a3020);
+  border: 1px solid #b77e4c;
+}
+.tree-base {
+  position: absolute;
+  z-index: -1;
+  top: 91%;
+  left: 23%;
+  width: 54%;
+  height: 5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #d8c59a, #809b83 65%, transparent 70%);
+}
+.tree-ornaments {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tree-ornaments li {
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  border: 2px solid #b7b9a9;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #d6d7cf, #6e746e 70%);
+  box-shadow: inset 0 0 0 2px rgba(6, 20, 14, .45), 0 2px 3px #020906;
+  opacity: .42;
+}
+.tree-ornaments li.is-unlocked {
+  border-color: #ffe5a3;
+  background: radial-gradient(circle at 32% 25%, #fff2c7, #e5ae47 48%, #a84b34 100%);
+  box-shadow: 0 0 12px rgba(255, 218, 133, .6), inset 0 0 0 2px rgba(91, 41, 22, .38);
+  opacity: 1;
+}
+.tree-ornaments li:nth-child(1) { left: 46%; top: 29%; }
+.tree-ornaments li:nth-child(2) { left: 31%; top: 43%; }
+.tree-ornaments li:nth-child(3) { left: 59%; top: 48%; }
+.tree-ornaments li:nth-child(4) { left: 20%; top: 63%; }
+.tree-ornaments li:nth-child(5) { left: 72%; top: 64%; }
+.tree-ornaments li:nth-child(6) { left: 42%; top: 70%; }
+.tree-ornaments li:nth-child(7) { left: 58%; top: 79%; }
+.tree-ornaments li:nth-child(8) { left: 38%; top: 54%; }
+.achievement-summary {
+  min-width: 0;
+  text-align: left;
+}
+.achievement-count {
+  margin: 2px 0 10px;
+  color: var(--gold-bright);
+  font: 900 clamp(34px, 6vw, 52px)/1 var(--pixel);
+}
+.achievement-storage-status,
+.achievement-recent {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font: 10px/1.7 var(--pixel);
+  overflow-wrap: anywhere;
+}
+.achievement-recent {
+  padding: 10px 12px;
+  border-left: 3px solid var(--gold);
+  background: rgba(217, 182, 117, .08);
+  color: var(--gold-bright);
+}
+.achievement-list {
+  width: min(100%, 900px);
+  margin: 0 auto 20px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  list-style: none;
+  text-align: left;
+}
+.achievement-card {
+  min-width: 0;
+  min-height: 104px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  background: #071710bb;
+}
+.achievement-card.is-locked { opacity: .7; }
+.achievement-card.is-unlocked {
+  border-color: rgba(255, 228, 162, .72);
+  background: linear-gradient(115deg, rgba(217, 182, 117, .12), rgba(7, 23, 16, .92));
+}
+.achievement-card-ornament {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: #182a21;
+  font: 900 16px var(--pixel);
+}
+.achievement-card.is-unlocked .achievement-card-ornament {
+  color: #23180d;
+  border-color: var(--gold-bright);
+  background: radial-gradient(circle at 30% 25%, #fff2c7, #d9a548 68%, #9b3d2f);
+}
+.achievement-card-copy {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.achievement-card-title {
+  color: var(--gold-bright);
+  font: 700 10px/1.4 var(--pixel);
+  letter-spacing: .4px;
+  overflow-wrap: anywhere;
+}
+.achievement-card-description {
+  color: #b8c8ba;
+  font: 10px/1.5 var(--body);
+}
+.achievement-card-progress {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  white-space: nowrap;
+}
+.achievement-card-state {
+  color: var(--muted);
+  font: 700 8px var(--pixel);
+  letter-spacing: .5px;
+}
+.achievement-card.is-unlocked .achievement-card-state {
+  color: var(--gold-bright);
+}
+.achievement-card-count {
+  color: var(--ivory);
+  font: 700 10px var(--pixel);
+  font-variant-numeric: tabular-nums;
+}
+.achievement-feedback {
+  min-height: 18px;
+  margin: 12px auto;
+  color: var(--gold-bright);
+  font: 700 10px/1.5 var(--pixel);
+  letter-spacing: .4px;
+}
+#achievement-button:focus-visible,
+#achievement-back-button:focus-visible {
+  outline-offset: 4px;
+}
+@media (max-width: 760px) {
+  .achievement-overview {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .achievement-tree { height: 320px; }
+  .achievement-summary { text-align: center; }
+  .achievement-list { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .achievement-overview { padding: 10px; }
+  .achievement-tree { max-width: 245px; height: 300px; }
+  .achievement-card {
+    grid-template-columns: 30px minmax(0, 1fr);
+    min-height: 96px;
+  }
+  .achievement-card-ornament { width: 28px; height: 28px; }
+  .achievement-card-progress {
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    justify-items: initial;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tree-ornaments li,
+  .achievement-card,
+  .achievement-card-ornament {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+
+/* A12 — Local pass-and-play duel. The engine owns all gameplay and animation. */
+.duel-screen { overflow: auto; }
+.duel-mode-note {
+  width: min(100%, 720px);
+  margin: 0 auto 18px;
+  padding: 14px 16px;
+  border: 1px solid rgba(217, 182, 117, .8);
+  background: rgba(7, 23, 16, .88);
+  color: #f5edd9;
+  font: 700 11px/1.65 var(--pixel);
+}
+.duel-mode-note strong { color: var(--gold-bright); }
+.duel-settings {
+  width: min(100%, 760px);
+  margin: 22px auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.duel-settings > div {
+  min-width: 0;
+  min-height: 82px;
+  display: grid;
+  align-content: center;
+  gap: 9px;
+  padding: 12px 8px;
+  border: 1px solid var(--line);
+  background: #071710bb;
+}
+.duel-settings span, .duel-score-card span {
+  color: #9eb6a3;
+  font: 700 9px var(--pixel);
+  letter-spacing: 1px;
+}
+.duel-settings strong {
+  color: var(--gold-bright);
+  font: 700 10px/1.5 var(--pixel);
+  overflow-wrap: anywhere;
+}
+.duel-instructions, .duel-pass-note, .duel-result-note {
+  width: min(100%, 680px);
+  margin: 18px auto;
+  color: #c2d0c2;
+  font: 10px/1.8 var(--body);
+}
+.duel-pass-note {
+  color: var(--gold-bright);
+  font: 700 10px/1.7 var(--pixel);
+  letter-spacing: .6px;
+}
+.duel-status {
+  min-height: 20px;
+  color: #c2d0c2;
+  font: 10px/1.6 var(--pixel);
+}
+.duel-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px auto 14px;
+}
+.duel-actions .action-button { margin-top: 0; }
+.duel-run-result {
+  width: min(100%, 520px);
+  margin: 16px auto 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: rgba(7, 23, 16, .72);
+}
+.duel-run-result .duel-pass-note { margin: 4px auto 8px; }
+#game-over-screen.is-duel-result #arcade-score-entry,
+#game-over-screen.is-duel-result #restart-button { display: none; }
+.duel-winner-message {
+  margin: 28px auto;
+  color: var(--gold-bright);
+  font: 900 clamp(20px, 4vw, 32px) var(--pixel);
+  line-height: 1.35;
+}
+.duel-score-grid {
+  width: min(100%, 660px);
+  margin: 20px auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.duel-score-card {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  padding: 24px 12px;
+  border: 1px solid var(--line);
+  background: #071710bb;
+}
+.duel-score-card strong {
+  color: var(--gold-bright);
+  font: 900 clamp(24px, 5vw, 42px) var(--pixel);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#local-duel-button:focus-visible,
+#duel-start-button:focus-visible,
+#duel-next-button:focus-visible,
+#duel-rematch-button:focus-visible,
+#duel-home-button:focus-visible,
+#duel-lobby-back-button:focus-visible { outline-offset: 4px; }
+@media (max-width: 760px) {
+  .duel-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .duel-score-grid { gap: 9px; }
+}
+@media (max-width: 420px) {
+  .duel-settings > div { min-height: 76px; padding: 10px 6px; }
+  .duel-settings strong { font-size: 9px; }
+  .duel-mode-note { font-size: 9px; }
+  .duel-score-card { padding: 18px 8px; }
+  .duel-actions { flex-direction: column; }
+  .duel-actions button { width: min(100%, 280px); }
+}
+
+
+/* A13 — shared arcade mode selection and separated score categories. */
+.arcade-mode-picker {
+  grid-column: 1 / -1;
+  width: min(100%, 760px);
+  margin: 0 auto 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: #071710e8;
+  box-shadow: 5px 5px #07120e;
+}
+.arcade-mode-picker legend {
+  padding: 0 7px;
+  color: var(--gold);
+  font: 700 10px var(--pixel);
+  letter-spacing: 1.5px;
+}
+.arcade-mode-option { display: inline-block; width: min(100%, 320px); margin: 5px 8px 0 0; cursor: pointer; }
+.arcade-mode-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.arcade-mode-card {
+  min-height: 66px;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #6b806e;
+  background: #102b22;
+  color: var(--ivory);
+}
+.arcade-mode-card strong { color: var(--gold-bright); font: 700 11px var(--pixel); letter-spacing: 1px; }
+.arcade-mode-card small { color: var(--muted); font-size: 11px; }
+.arcade-mode-option input:checked + .arcade-mode-card {
+  border-color: var(--gold-bright);
+  background: #a5223538;
+  box-shadow: inset 3px 0 var(--gold);
+}
+.arcade-mode-option input:focus-visible + .arcade-mode-card { outline: 3px solid var(--gold-bright); outline-offset: 3px; }
+.arcade-mode-help { margin: 9px 0 0; color: #9eb6a3; font: 10px/1.5 var(--pixel); }
+.game-mode-label { margin: 7px 0 0; color: var(--gold); font: 700 10px var(--pixel); letter-spacing: 1.5px; }
+.leaderboard-filter-label { display: block; margin: 18px 0 7px; color: var(--gold); font: 700 10px var(--pixel); letter-spacing: 1px; }
+.leaderboard-mode-filter {
+  min-width: 220px;
+  padding: 10px 12px;
+  border: 1px solid var(--gold);
+  background: #071710;
+  color: var(--ivory);
+  font: 700 11px var(--pixel);
+}
+.leaderboard-list li { align-items: center; }
+.leaderboard-mode { color: #9eb6a3; font: 700 8px var(--pixel); letter-spacing: .5px; }
+@media (max-width: 760px) {
+  .arcade-mode-picker { width: min(100%, 420px); }
+  .arcade-mode-option { width: 100%; margin-right: 0; }
+}
+@media (max-width: 420px) {
+  .leaderboard-mode-filter { width: min(100%, 280px); }
+  .leaderboard-mode { font-size: 7px; }
+}
+
+
+/* A14 — locally generated NOËL score postcard. */
+.postcard-panel {
+  width: min(100%, 760px);
+  margin: 22px auto 18px;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--gold);
+  background: #071710e8;
+  box-shadow: 5px 5px #07120e;
+}
+.postcard-panel h3 {
+  margin: 8px 0;
+  color: var(--gold-bright);
+  font: 700 clamp(12px, 2vw, 16px)/1.5 var(--pixel);
+  letter-spacing: 1px;
+}
+.postcard-intro {
+  color: #c2d0c2;
+  font: 10px/1.7 var(--body);
+}
+.postcard-preview {
+  width: 100%;
+  margin: 16px auto;
+}
+#postcard-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #b99b62;
+  background: #102b25;
+  image-rendering: auto;
+}
+.postcard-preview figcaption {
+  margin-top: 7px;
+  color: #9eb6a3;
+  font: 9px/1.5 var(--pixel);
+}
+.postcard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin: 14px auto 8px;
+}
+.postcard-actions .action-button { margin-top: 0; }
+.postcard-fallback-label {
+  display: block;
+  margin: 12px 0 6px;
+  color: var(--gold);
+  font: 700 9px var(--pixel);
+}
+.postcard-fallback {
+  width: 100%;
+  min-height: 100px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: #06120d;
+  color: var(--ivory);
+  font: 11px/1.6 var(--body);
+  resize: vertical;
+}
+@media (max-width: 520px) {
+  .postcard-panel { padding: 12px; }
+  .postcard-actions { flex-direction: column; }
+  .postcard-actions button { width: min(100%, 280px); }
+}
+
+.postcard-fallback-label[hidden] { display: none; }
+
+
+/* A15 — release layout and touch-control corrections. */
+.screen { overflow: visible; }
+.game-screen, .content-screen { min-height: 0; }
+button:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible, a:focus-visible {
+  outline: 3px solid var(--gold-bright);
+  outline-offset: 4px;
+}
+.control-button {
+  min-width: 64px;
+  min-height: 56px;
+  padding: 14px 18px;
+  touch-action: manipulation;
+}
+.game-controls span {
+  text-align: center;
+}
+@media (max-width: 420px) {
+  .hud {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .stat { padding: 8px 3px; }
+  .stat dt { font-size: 7px; letter-spacing: .5px; }
+  .stat dd { font-size: clamp(12px, 4vw, 18px); }
+  .game-controls { gap: 8px; }
+  .game-controls span { flex: 1; font-size: 7px; line-height: 1.5; }
+  .control-button { min-width: 60px; min-height: 56px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  body { padding: 6px 10px; }
+  .topbar { margin-bottom: 6px; }
+  .cabinet { padding: 7px; }
+  .cabinet-topline, .cabinet-bottomline { min-height: 18px; }
+  .game-screen { padding: 8px 10px 10px; }
+  .game-heading { margin-bottom: 6px; }
+  .game-heading h2 { font-size: clamp(15px, 3.2vh, 22px); }
+  .game-heading .eyebrow { margin-bottom: 2px; font-size: 7px; }
+  .hud { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+  .stat { padding: 4px 2px; }
+  .stat dt { font-size: 7px; letter-spacing: 0; }
+  .stat dd { margin-top: 2px; font-size: clamp(10px, 2.8vh, 15px); }
+  .game-stage { width: min(100%, 68vh, 520px); }
+  .game-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    gap: 12px;
+    padding: 6px;
+    border-top: 1px solid var(--line);
+    background: rgba(6, 21, 15, .97);
+  }
+  .game-controls span { flex: 1; font-size: 7px; }
+  .control-button { min-width: 56px; min-height: 48px; padding: 9px 14px; }
+}

@@ -127,6 +127,22 @@
     }),
   });
 
+  // Shared arcade mode registry. Time Attack changes only the run duration;
+  // movement, collision, scoring, lives and difficulty remain the canonical rules.
+  const GAME_MODES = Object.freeze({
+    "classic-rush": Object.freeze({
+      id: "classic-rush",
+      label: "CLASSIC RUSH",
+      durationSeconds: null,
+    }),
+    "time-attack": Object.freeze({
+      id: "time-attack",
+      label: "TIME ATTACK",
+      durationSeconds: 60,
+    }),
+  });
+  const DEFAULT_GAME_MODE_ID = "classic-rush";
+
   // Configuration-driven worlds (shared render pipeline, identical physics & scoring)
   const DEFAULT_WORLD_ID = "silent-village";
   const WORLDS = Object.freeze({
@@ -233,10 +249,13 @@
 
   const SCREEN_IDS = Object.freeze([
     "home-screen",
+    "local-duel-lobby",
+    "duel-results-screen",
     "game-screen",
     "instructions-screen",
     "leaderboard-screen",
     "game-over-screen",
+    "achievement-screen",
   ]);
 
   // Required contract element IDs (verified against origin/main index.html)
@@ -245,6 +264,14 @@
     "game-canvas",
     "pause-overlay",
     "play-button",
+    "local-duel-button",
+    "duel-start-button",
+    "duel-lobby-back-button",
+    "duel-next-button",
+    "duel-rematch-button",
+    "duel-home-button",
+    "duel-run-result",
+    "arcade-score-entry",
     "pause-button",
     "resume-button",
     "restart-button",
@@ -265,6 +292,8 @@
   const OPTIONAL_DOM_IDS = Object.freeze([
     "lives-value",
     "time-value",
+    "mode-label",
+    "time-label",
   ]);
 
   // --------------------------------------------------------------------------
@@ -338,10 +367,13 @@
     // Run metadata (runtime only; persistence owned by Karthik)
     run: {
       counter: 0,
+      mode: "arcade",
+      gameMode: DEFAULT_GAME_MODE_ID,
       activeRunId: null,
       gameOverDispatched: false,
       score: 0,
       bestScore: 0,
+      timeAttackBest: 0,
       combo: 1,
       bestCombo: 1,
       comboTimer: 0,
@@ -357,6 +389,12 @@
   let ctx = null;
   let backdropCache = null;
   let cachedWorldId = null;
+  const TREE_TIERS = Object.freeze([
+    Object.freeze({ w: 54, h: 24, y: 12 }),
+    Object.freeze({ w: 42, h: 22, y: 30 }),
+    Object.freeze({ w: 28, h: 20, y: 46 }),
+  ]);
+  const renderSortItems = [];
 
   function resolveWorldId(candidate) {
     if (typeof candidate === "string" && Object.prototype.hasOwnProperty.call(WORLDS, candidate)) {
@@ -375,6 +413,22 @@
     }
     const checked = document.querySelector('input[name="selected-world"]:checked');
     return resolveWorldId(checked && checked.value);
+  }
+
+  function resolveGameModeId(candidate) {
+    return typeof candidate === "string" && Object.prototype.hasOwnProperty.call(GAME_MODES, candidate)
+      ? candidate
+      : DEFAULT_GAME_MODE_ID;
+  }
+
+  function readSelectedGameModeId() {
+    if (typeof document.querySelector !== "function") return DEFAULT_GAME_MODE_ID;
+    const checked = document.querySelector('input[name="selected-mode"]:checked');
+    return resolveGameModeId(checked && checked.value);
+  }
+
+  function getActiveGameMode() {
+    return GAME_MODES[resolveGameModeId(state.run.gameMode)];
   }
 
   function resolveVehicleId(candidate) {
@@ -552,17 +606,6 @@
     return "run-" + Date.now() + "-" + state.run.counter + "-" + rand;
   }
 
-  function syncExternalBestScore() {
-    // Respect higher personal best written into #best-score-value by Karthik's persistence module
-    const el = dom["best-score-value"];
-    if (!el) return;
-    const rawText = String(el.textContent || "").replace(/[^\d]/g, "");
-    const domBest = parseInt(rawText, 10);
-    if (Number.isFinite(domBest) && domBest > state.run.bestScore) {
-      state.run.bestScore = domBest;
-    }
-  }
-
   function handleBestScoreSync(event) {
     const incoming = Number(event && event.detail && event.detail.bestScore);
     if (Number.isFinite(incoming) && incoming > state.run.bestScore) {
@@ -571,13 +614,31 @@
     }
   }
 
+  function handleTimeAttackBestSync(event) {
+    const incoming = Number(event && event.detail && event.detail.bestScore);
+    if (Number.isFinite(incoming) && incoming > state.run.timeAttackBest) {
+      state.run.timeAttackBest = Math.floor(incoming);
+      updateHud();
+    }
+  }
+
   function updateHud() {
-    syncExternalBestScore();
     if (dom["score-value"]) dom["score-value"].textContent = formatScore(state.run.score);
-    if (dom["best-score-value"]) dom["best-score-value"].textContent = formatScore(state.run.bestScore);
+    const displayedBest = state.run.gameMode === "time-attack"
+      ? state.run.timeAttackBest
+      : state.run.bestScore;
+    if (dom["best-score-value"]) dom["best-score-value"].textContent = formatScore(displayedBest);
     if (dom["combo-value"]) dom["combo-value"].textContent = "×" + state.run.combo;
     if (dom["lives-value"]) dom["lives-value"].textContent = formatLives(state.run.lives);
-    if (dom["time-value"]) dom["time-value"].textContent = String(Math.floor(state.timing.elapsedSeconds)).padStart(2, "0");
+    const mode = getActiveGameMode();
+    const timeValue = mode.durationSeconds === null
+      ? Math.floor(state.timing.elapsedSeconds)
+      : Math.max(0, Math.ceil(mode.durationSeconds - state.timing.elapsedSeconds));
+    if (dom["time-value"]) dom["time-value"].textContent = String(timeValue).padStart(2, "0");
+    if (dom["time-label"]) dom["time-label"].textContent = mode.durationSeconds === null ? "TIME" : "TIME LEFT";
+    if (dom["mode-label"]) dom["mode-label"].textContent = mode.durationSeconds === null
+      ? "CLASSIC RUSH · ENDLESS"
+      : "TIME ATTACK · 60 SECONDS";
     if (dom["final-score-value"]) dom["final-score-value"].textContent = formatScore(state.run.score);
   }
 
@@ -847,7 +908,7 @@
 
     const items = state.entities.collectibles;
     const playerLane = state.player.visualLane;
-    const survivors = [];
+    let writeIndex = 0;
 
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
@@ -864,24 +925,26 @@
       }
 
       if (item.z <= CONFIG.DESPAWN_Z) {
-        survivors.push(item);
+        items[writeIndex] = item;
+        writeIndex += 1;
       }
     }
 
-    state.entities.collectibles = survivors;
+    items.length = writeIndex;
   }
 
   function updatePopups(stepDt) {
     const list = state.entities.particles;
-    const survivors = [];
+    let writeIndex = 0;
     for (let i = 0; i < list.length; i += 1) {
-      const p = list[i];
-      p.age += stepDt;
-      if (p.age < p.maxAge) {
-        survivors.push(p);
+      const popup = list[i];
+      popup.age += stepDt;
+      if (popup.age < popup.maxAge) {
+        list[writeIndex] = popup;
+        writeIndex += 1;
       }
     }
-    state.entities.particles = survivors;
+    list.length = writeIndex;
   }
 
   function spawnObstacleWave() {
@@ -961,7 +1024,7 @@
 
     const obstacles = state.entities.obstacles;
     const playerLane = state.player.visualLane;
-    const survivors = [];
+    let writeIndex = 0;
 
     for (let i = 0; i < obstacles.length; i += 1) {
       const obs = obstacles[i];
@@ -983,11 +1046,12 @@
       }
 
       if (obs.z <= CONFIG.DESPAWN_Z) {
-        survivors.push(obs);
+        obstacles[writeIndex] = obs;
+        writeIndex += 1;
       }
     }
 
-    state.entities.obstacles = survivors;
+    obstacles.length = writeIndex;
     return false;
   }
 
@@ -999,13 +1063,8 @@
     targetCtx.fillRect(Math.round(cx - trunkW / 2), Math.round(baseY - trunkH), trunkW, trunkH);
 
     // Three stepped pixel foliage tiers
-    const tiers = [
-      { w: 54, h: 24, y: 12 },
-      { w: 42, h: 22, y: 30 },
-      { w: 28, h: 20, y: 46 },
-    ];
-    for (let t = 0; t < tiers.length; t += 1) {
-      const tier = tiers[t];
+    for (let t = 0; t < TREE_TIERS.length; t += 1) {
+      const tier = TREE_TIERS[t];
       const tw = Math.max(6, Math.round(tier.w * scale));
       const th = Math.max(6, Math.round(tier.h * scale));
       const ty = Math.round(baseY - (tier.y + tier.h) * scale);
@@ -1794,19 +1853,33 @@
     drawRoadsideProps();
 
     // 5. Depth-sorted obstacles & peppermint collectibles (back -> front)
-    const drawItems = [];
+    let drawItemCount = 0;
     for (let i = 0; i < state.entities.obstacles.length; i += 1) {
-      const obs = state.entities.obstacles[i];
-      if (obs.status !== "hit") drawItems.push({ kind: "obs", z: obs.z, ref: obs });
+      const obstacle = state.entities.obstacles[i];
+      if (obstacle.status !== "hit") {
+        const item = renderSortItems[drawItemCount] || (renderSortItems[drawItemCount] = {});
+        item.kind = "obs";
+        item.z = obstacle.z;
+        item.ref = obstacle;
+        drawItemCount += 1;
+      }
     }
     for (let i = 0; i < state.entities.collectibles.length; i += 1) {
-      const c = state.entities.collectibles[i];
-      if (!c.collected) drawItems.push({ kind: "candy", z: c.z, ref: c });
+      const candy = state.entities.collectibles[i];
+      if (!candy.collected) {
+        const item = renderSortItems[drawItemCount] || (renderSortItems[drawItemCount] = {});
+        item.kind = "candy";
+        item.z = candy.z;
+        item.ref = candy;
+        drawItemCount += 1;
+      }
     }
-    drawItems.sort((a, b) => a.z - b.z);
-    for (let i = 0; i < drawItems.length; i += 1) {
-      if (drawItems[i].kind === "obs") drawObstacle(drawItems[i].ref);
-      else drawCollectible(drawItems[i].ref);
+    renderSortItems.length = drawItemCount;
+    renderSortItems.sort((a, b) => a.z - b.z);
+    for (let i = 0; i < renderSortItems.length; i += 1) {
+      const item = renderSortItems[i];
+      if (item.kind === "obs") drawObstacle(item.ref);
+      else drawCollectible(item.ref);
     }
 
     // 6. Active cosmetic vehicle sprite (blinks gently during immunity)
@@ -1860,6 +1933,14 @@
 
     state.timing.elapsedSeconds += stepDt;
     state.timing.stepCount += 1;
+
+    // Time Attack counts only fixed simulation steps; pause stops this function.
+    const modeDuration = getActiveGameMode().durationSeconds;
+    if (modeDuration !== null && state.timing.elapsedSeconds >= modeDuration) {
+      state.timing.elapsedSeconds = modeDuration;
+      endGame();
+      return;
+    }
 
     // Gradual, capped difficulty progression
     state.spawner.speed = computeSpeedForElapsed(state.timing.elapsedSeconds);
@@ -2019,8 +2100,28 @@
     state.vehicleId = readSelectedVehicleId();
     updateWorldHeading();
     buildStaticBackdropCache(false);
+    state.run.mode = document.documentElement &&
+      document.documentElement.dataset &&
+      document.documentElement.dataset.noelRunMode === "local-duel"
+      ? "local-duel"
+      : "arcade";
+    // Local Duel intentionally retains its original endless three-life rules.
+    state.run.gameMode = state.run.mode === "local-duel"
+      ? DEFAULT_GAME_MODE_ID
+      : readSelectedGameModeId();
     resetRunState();
     transitionTo(GAME_STATES.PLAYING);
+
+    // A run-start token lets the duel controller bind a result to the exact run it launched.
+    document.dispatchEvent(new CustomEvent("noel:runstart", {
+      detail: Object.freeze({
+        runId: state.run.activeRunId,
+        mode: state.run.mode,
+        gameMode: state.run.gameMode,
+        worldId: state.worldId,
+        vehicleId: state.vehicleId,
+      }),
+    }));
 
     if (dom["pause-overlay"]) {
       dom["pause-overlay"].hidden = true;
@@ -2078,6 +2179,15 @@
   }
 
   function abandonActiveRun() {
+    if (state.run.activeRunId && !state.run.gameOverDispatched) {
+      document.dispatchEvent(new CustomEvent("noel:runabandon", {
+        detail: Object.freeze({
+          runId: state.run.activeRunId,
+          mode: state.run.mode,
+          gameMode: state.run.gameMode,
+        }),
+      }));
+    }
     stopLoop();
     clearActiveSwipe();
     state.input.leftHeld = false;
@@ -2104,7 +2214,12 @@
     state.input.rightHeld = false;
     transitionTo(GAME_STATES.GAME_OVER);
 
-    if (state.run.score > state.run.bestScore) {
+    // Only Classic Rush updates the legacy arcade personal-best display.
+    if (
+      state.run.mode !== "local-duel" &&
+      state.run.gameMode === "classic-rush" &&
+      state.run.score > state.run.bestScore
+    ) {
       state.run.bestScore = state.run.score;
     }
 
@@ -2119,6 +2234,11 @@
       distance: Math.max(0, Math.floor(state.run.distance)),
       candies: Math.max(0, Math.floor(state.run.candies)),
       bestCombo: Math.max(1, Math.floor(state.run.bestCombo)),
+      // Additive metadata for achievements; existing five event fields remain unchanged.
+      worldId: state.worldId,
+      vehicleId: state.vehicleId,
+      mode: state.run.mode,
+      gameMode: state.run.gameMode,
     });
     document.dispatchEvent(new CustomEvent("noel:gameover", { bubbles: true, detail }));
 
@@ -2153,12 +2273,17 @@
     const key = event.key;
 
     if (state.screen === "home-screen" && key === "Enter") {
+      // Let focused menu buttons receive their native keyboard activation.
+      if (event.target && String(event.target.tagName).toUpperCase() === "BUTTON") return;
       event.preventDefault();
       startGame();
       return;
     }
 
     if (state.screen === "game-over-screen" && key === "Enter") {
+      // Let duel handoff / menu buttons activate normally; a duel must not auto-restart.
+      if (state.run.mode === "local-duel" ||
+        (event.target && String(event.target.tagName).toUpperCase() === "BUTTON")) return;
       event.preventDefault();
       restartGame();
       return;
@@ -2343,6 +2468,7 @@
     }
 
     document.addEventListener("noel:bestscore", handleBestScoreSync);
+    document.addEventListener("noel:timeattackbest", handleTimeAttackBestSync);
     document.addEventListener("keydown", handleKeyDown);
     document.addEventListener("keyup", handleKeyUp);
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -2415,7 +2541,8 @@
 
   let entries = [];
   let savedRunIds = [];
-  let personalBest = 0;
+  let personalBest = 0; // Legacy "best" remains the Classic Rush personal best.
+  let timeAttackBest = 0;
   let pendingRun = null;
   let storageAvailable = true;
 
@@ -2456,20 +2583,28 @@
       name,
       score,
       savedAt: Number.isSafeInteger(value.savedAt) && value.savedAt >= 0 ? value.savedAt : 0,
+      // Migrate both current names and the earlier PR #15 / #17 mode identifiers.
+      gameMode: value.gameMode === "time-attack" || value.mode === "time_attack"
+        ? "time-attack"
+        : "classic-rush",
     };
   }
 
   function rankEntries(rows) {
     const seen = new Set();
-    return rows
+    const normalized = rows
       .map(normalizeEntry)
       .filter((entry) => {
         if (!entry || seen.has(entry.runId)) return false;
         seen.add(entry.runId);
         return true;
       })
-      .sort((a, b) => b.score - a.score || a.savedAt - b.savedAt)
-      .slice(0, MAX_ENTRIES);
+      .sort((a, b) => b.score - a.score || a.savedAt - b.savedAt);
+    // Keep up to ten records per incompatible scoring category.
+    return [
+      ...normalized.filter((entry) => entry.gameMode === "classic-rush").slice(0, MAX_ENTRIES),
+      ...normalized.filter((entry) => entry.gameMode === "time-attack").slice(0, MAX_ENTRIES),
+    ];
   }
 
   function load() {
@@ -2492,15 +2627,21 @@
       savedRunIds = savedRunIds.slice(-MAX_SAVED_RUN_IDS);
 
       const storedBest = safeScore(data.best);
+      const storedTimeAttackBest = safeScore(data.timeAttackBest);
       personalBest = Math.max(
         storedBest === null ? 0 : storedBest,
-        ...entries.map((entry) => entry.score)
+        ...entries.filter((entry) => entry.gameMode === "classic-rush").map((entry) => entry.score)
+      );
+      timeAttackBest = Math.max(
+        storedTimeAttackBest === null ? 0 : storedTimeAttackBest,
+        ...entries.filter((entry) => entry.gameMode === "time-attack").map((entry) => entry.score)
       );
     } catch (_) {
       storageAvailable = false;
       entries = [];
       savedRunIds = [];
       personalBest = 0;
+      timeAttackBest = 0;
     }
   }
 
@@ -2511,6 +2652,7 @@
         entries,
         savedRunIds: savedRunIds.slice(-MAX_SAVED_RUN_IDS),
         best: personalBest,
+        timeAttackBest,
       }));
       storageAvailable = true;
       return true;
@@ -2531,6 +2673,12 @@
     }
   }
 
+  function syncTimeAttackBest() {
+    document.dispatchEvent(new CustomEvent("noel:timeattackbest", {
+      detail: { bestScore: timeAttackBest },
+    }));
+  }
+
   function setStatus(message) {
     const status = byId("save-score-status");
     if (status) status.textContent = message;
@@ -2542,22 +2690,34 @@
     if (!list) return;
 
     list.textContent = "";
-    entries.forEach((entry, index) => {
+    const filter = byId("leaderboard-mode-filter");
+    const selectedMode = filter && filter.value === "time-attack" ? "time-attack" : "classic-rush";
+    const visibleEntries = entries.filter((entry) => entry.gameMode === selectedMode);
+    visibleEntries.forEach((entry, index) => {
       const item = document.createElement("li");
       const rank = document.createElement("span");
       const initials = document.createElement("span");
+      const mode = document.createElement("span");
       const score = document.createElement("strong");
 
       rank.textContent = String(index + 1).padStart(2, "0");
       initials.textContent = entry.name;
+      mode.className = "leaderboard-mode";
+      mode.textContent = entry.gameMode === "time-attack" ? "TIME ATTACK" : "CLASSIC RUSH";
       score.textContent = String(entry.score).padStart(6, "0");
       item.appendChild(rank);
       item.appendChild(initials);
+      item.appendChild(mode);
       item.appendChild(score);
       list.appendChild(item);
     });
 
-    if (empty) empty.hidden = entries.length > 0;
+    if (empty) {
+      empty.hidden = visibleEntries.length > 0;
+      empty.textContent = selectedMode === "time-attack"
+        ? "NO TIME ATTACK RECORDS YET. START A 60-SECOND RUN!"
+        : "NO CLASSIC RUSH RECORDS YET. MAKE THE FIRST ONE!";
+    }
   }
 
   function handleInitialsInput() {
@@ -2569,6 +2729,7 @@
   function handleGameOver(event) {
     const payload = event && event.detail;
     if (!validRunPayload(payload)) return;
+    if (payload.mode === "local-duel") return;
 
     // Copy only the frozen engine payload fields; never alter event.detail.
     pendingRun = Object.freeze({
@@ -2577,6 +2738,7 @@
       distance: payload.distance,
       candies: payload.candies,
       bestCombo: payload.bestCombo,
+      gameMode: payload.gameMode === "time-attack" ? "time-attack" : "classic-rush",
     });
 
     const input = byId("player-name");
@@ -2589,9 +2751,14 @@
       button.textContent = alreadySaved ? "ALREADY SAVED" : "SAVE SCORE";
     }
 
-    personalBest = Math.max(personalBest, pendingRun.score);
+    if (pendingRun.gameMode === "time-attack") {
+      timeAttackBest = Math.max(timeAttackBest, pendingRun.score);
+    } else {
+      personalBest = Math.max(personalBest, pendingRun.score);
+    }
     persist();
     syncPersonalBest();
+    syncTimeAttackBest();
     renderLeaderboard();
 
     setStatus(alreadySaved
@@ -2625,6 +2792,7 @@
       runId: pendingRun.runId,
       name: initials,
       score: pendingRun.score,
+      gameMode: pendingRun.gameMode,
       savedAt: Date.now(),
     };
 
@@ -2639,7 +2807,9 @@
       button.textContent = persisted ? "SCORE SAVED" : "SAVED THIS SESSION";
     }
 
-    const madeTopTen = entries.some((entry) => entry.runId === pendingRun.runId);
+    const madeTopTen = entries.some((entry) =>
+      entry.runId === pendingRun.runId && entry.gameMode === pendingRun.gameMode
+    );
     if (!persisted) {
       setStatus("SAVED FOR THIS SESSION. BROWSER STORAGE IS UNAVAILABLE.");
     } else if (madeTopTen) {
@@ -2652,12 +2822,15 @@
   function initLeaderboard() {
     load();
     syncPersonalBest();
+    syncTimeAttackBest();
     renderLeaderboard();
 
     const input = byId("player-name");
     const button = byId("save-score-button");
     const hallOfFame = byId("leaderboard-button");
+    const modeFilter = byId("leaderboard-mode-filter");
 
+    if (modeFilter) modeFilter.addEventListener("change", renderLeaderboard);
     if (button) {
       button.disabled = true;
       button.addEventListener("click", saveScore);
@@ -2676,8 +2849,10 @@
       entries = [];
       savedRunIds = [];
       personalBest = 0;
+      timeAttackBest = 0;
       load();
       syncPersonalBest();
+      syncTimeAttackBest();
       renderLeaderboard();
     });
   }
@@ -2686,5 +2861,1005 @@
     document.addEventListener("DOMContentLoaded", initLeaderboard, { once: true });
   } else {
     initLeaderboard();
+  }
+})();
+
+
+
+
+/*
+ * A11 — NOËL Christmas Achievement System.
+ * Independent progression module; consumes the immutable noel:gameover payload.
+ * It never changes gameplay state, collision rules, score formulas or NOEL_ENGINE.
+ */
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "noel.achievements.v1";
+  const MAX_RUN_IDS = 4096;
+  const MAX_COUNTER = 1000000000;
+  const MAX_COMBO = 8;
+
+  const WORLD_IDS = Object.freeze(["silent-village", "midnight-sky", "aurora-peaks"]);
+  const VEHICLE_IDS = Object.freeze(["santas-sleigh", "reindeer", "noel-express"]);
+
+  const DEFINITIONS = Object.freeze([
+    { id: "first-christmas", title: "First Christmas", description: "Complete your first valid run.", ornament: "★" },
+    { id: "peppermint-collector", title: "Peppermint Collector", description: "Collect 25 peppermints across all completed runs.", ornament: "🍬" },
+    { id: "christmas-traveller", title: "Christmas Traveller", description: "Travel 1,000 cumulative logical meters.", ornament: "❄" },
+    { id: "combo-master", title: "Combo Master", description: "Reach the maximum ×8 combo multiplier.", ornament: "✦" },
+    { id: "winter-explorer", title: "Winter Explorer", description: "Complete runs in all three Christmas worlds.", ornament: "🌟" },
+    { id: "garage-explorer", title: "Garage Explorer", description: "Complete runs with all three Christmas vehicles.", ornament: "🔔" },
+    { id: "personal-best", title: "Personal Best", description: "Beat an existing personal-best score.", ornament: "🏆" },
+    { id: "christmas-legend", title: "Christmas Legend", description: "Unlock every other Christmas achievement.", ornament: "🎄" },
+  ]);
+
+  const DEFAULT_PROGRESS = () => ({
+    runCount: 0,
+    totalCandies: 0,
+    totalMeters: 0,
+    maxCombo: 1,
+    worlds: [],
+    vehicles: [],
+    personalBestSeen: 0,
+    personalBestEarned: false,
+    processedRunIds: [],
+    recentUnlocks: [],
+  });
+
+  let progress = DEFAULT_PROGRESS();
+  let storageAvailable = true;
+  let storageMessage = "Progress is saved on this device.";
+
+  const byId = (id) => document.getElementById(id);
+  const isSafeCount = (value) =>
+    Number.isSafeInteger(value) && value >= 0 && value <= MAX_COUNTER;
+
+  function uniqueAllowed(values, allowed) {
+    if (!Array.isArray(values)) return [];
+    return [...new Set(values.filter((value) => typeof value === "string" && allowed.includes(value)))];
+  }
+
+  function normalizeRunIds(values) {
+    if (!Array.isArray(values)) return [];
+    return [...new Set(values.filter((value) =>
+      typeof value === "string" && value.length > 0 && value.length <= 128
+    ))].slice(-MAX_RUN_IDS);
+  }
+
+  function readHudBest() {
+    const element = byId("best-score-value");
+    if (!element) return 0;
+    const value = String(element.textContent || "").trim();
+    if (!/^\d{1,16}$/.test(value)) return 0;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+  }
+
+  function loadProgress() {
+    progress = DEFAULT_PROGRESS();
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (!data || typeof data !== "object" || Array.isArray(data) || data.version !== 1) {
+          storageMessage = "Saved tree data was invalid. A fresh tree has started.";
+        } else {
+          progress.runCount = isSafeCount(data.runCount) ? data.runCount : 0;
+          progress.totalCandies = isSafeCount(data.totalCandies) ? data.totalCandies : 0;
+          progress.totalMeters = isSafeCount(data.totalMeters) ? data.totalMeters : 0;
+          progress.maxCombo = Number.isSafeInteger(data.maxCombo)
+            ? Math.max(1, Math.min(MAX_COMBO, data.maxCombo))
+            : 1;
+          progress.worlds = uniqueAllowed(data.worlds, WORLD_IDS);
+          progress.vehicles = uniqueAllowed(data.vehicles, VEHICLE_IDS);
+          progress.personalBestSeen = isSafeCount(data.personalBestSeen) ? data.personalBestSeen : 0;
+          progress.personalBestEarned = data.personalBestEarned === true;
+          progress.processedRunIds = normalizeRunIds(data.processedRunIds);
+          progress.recentUnlocks = uniqueAllowed(
+            data.recentUnlocks,
+            DEFINITIONS.map((item) => item.id)
+          ).slice(0, 8);
+        }
+      }
+      progress.personalBestSeen = Math.max(progress.personalBestSeen, readHudBest());
+    } catch (_) {
+      storageAvailable = false;
+      storageMessage = "Browser storage is unavailable. Ornaments will last for this session.";
+    }
+  }
+
+  function saveProgress() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        version: 1,
+        runCount: progress.runCount,
+        totalCandies: progress.totalCandies,
+        totalMeters: progress.totalMeters,
+        maxCombo: progress.maxCombo,
+        worlds: progress.worlds,
+        vehicles: progress.vehicles,
+        personalBestSeen: progress.personalBestSeen,
+        personalBestEarned: progress.personalBestEarned,
+        processedRunIds: progress.processedRunIds.slice(-MAX_RUN_IDS),
+        recentUnlocks: progress.recentUnlocks.slice(0, 8),
+      }));
+      storageAvailable = true;
+      storageMessage = "Progress is saved on this device.";
+      return true;
+    } catch (_) {
+      storageAvailable = false;
+      storageMessage = "Browser storage is unavailable. Ornaments will last for this session.";
+      return false;
+    }
+  }
+
+  function validRun(event) {
+    const detail = event && event.detail;
+    if (!detail || typeof detail !== "object") return null;
+    if (
+      typeof detail.runId !== "string" ||
+      detail.runId.length === 0 ||
+      detail.runId.length > 128 ||
+      !isSafeCount(detail.score) ||
+      !isSafeCount(detail.distance) ||
+      !isSafeCount(detail.candies) ||
+      !Number.isSafeInteger(detail.bestCombo) ||
+      detail.bestCombo < 1
+    ) return null;
+
+    return {
+      runId: detail.runId,
+      score: detail.score,
+      distance: detail.distance,
+      candies: detail.candies,
+      bestCombo: Math.min(MAX_COMBO, detail.bestCombo),
+      mode: detail.mode === "local-duel" ? "local-duel" : "arcade",
+      gameMode: detail.gameMode === "time-attack" ? "time-attack" : "classic-rush",
+      worldId: WORLD_IDS.includes(detail.worldId) ? detail.worldId : null,
+      vehicleId: VEHICLE_IDS.includes(detail.vehicleId) ? detail.vehicleId : null,
+    };
+  }
+
+  function increment(current, amount) {
+    return Math.min(MAX_COUNTER, current + amount);
+  }
+
+  function unlockedIds() {
+    const earned = [];
+    if (progress.runCount >= 1) earned.push("first-christmas");
+    if (progress.totalCandies >= 25) earned.push("peppermint-collector");
+    if (progress.totalMeters >= 1000) earned.push("christmas-traveller");
+    if (progress.maxCombo >= MAX_COMBO) earned.push("combo-master");
+    if (progress.worlds.length >= WORLD_IDS.length) earned.push("winter-explorer");
+    if (progress.vehicles.length >= VEHICLE_IDS.length) earned.push("garage-explorer");
+    if (progress.personalBestEarned) earned.push("personal-best");
+    if (earned.length === DEFINITIONS.length - 1) earned.push("christmas-legend");
+    return earned;
+  }
+
+  function progressFor(id) {
+    switch (id) {
+      case "first-christmas": return { current: Math.min(progress.runCount, 1), target: 1 };
+      case "peppermint-collector": return { current: progress.totalCandies, target: 25 };
+      case "christmas-traveller": return { current: progress.totalMeters, target: 1000 };
+      case "combo-master": return { current: progress.maxCombo, target: MAX_COMBO };
+      case "winter-explorer": return { current: progress.worlds.length, target: WORLD_IDS.length };
+      case "garage-explorer": return { current: progress.vehicles.length, target: VEHICLE_IDS.length };
+      case "personal-best": return { current: progress.personalBestEarned ? 1 : 0, target: 1 };
+      case "christmas-legend": return { current: Math.min(unlockedIds().length, DEFINITIONS.length - 1), target: DEFINITIONS.length - 1 };
+      default: return { current: 0, target: 1 };
+    }
+  }
+
+  function appendText(parent, tag, className, value) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = String(value);
+    parent.appendChild(node);
+    return node;
+  }
+
+  function render() {
+    const earned = unlockedIds();
+    const count = byId("achievement-count");
+    const list = byId("achievement-list");
+    const ornaments = byId("achievement-ornaments");
+    const storage = byId("achievement-storage-status");
+    const recent = byId("achievement-recent");
+
+    if (count) count.textContent = earned.length + " / " + DEFINITIONS.length;
+    if (storage) storage.textContent = storageMessage;
+    if (recent) {
+      const names = progress.recentUnlocks.map((id) => {
+        const item = DEFINITIONS.find((entry) => entry.id === id);
+        return item ? item.title : "";
+      }).filter(Boolean);
+      recent.textContent = names.length
+        ? "RECENTLY EARNED: " + names.join(", ")
+        : "Your first ornament is waiting.";
+    }
+
+    if (ornaments) {
+      const nodes = ornaments.querySelectorAll("[data-achievement]");
+      nodes.forEach((node) => {
+        const id = node.getAttribute("data-achievement");
+        const unlocked = earned.includes(id);
+        node.classList.toggle("is-unlocked", unlocked);
+        node.setAttribute("aria-label", unlocked ? "Unlocked ornament" : "Locked ornament");
+      });
+    }
+
+    if (!list) return;
+    list.textContent = "";
+    DEFINITIONS.forEach((definition) => {
+      const unlocked = earned.includes(definition.id);
+      const meter = progressFor(definition.id);
+      const item = document.createElement("li");
+      item.className = unlocked ? "achievement-card is-unlocked" : "achievement-card is-locked";
+      appendText(item, "span", "achievement-card-ornament", unlocked ? definition.ornament : "•");
+      const copy = document.createElement("div");
+      copy.className = "achievement-card-copy";
+      appendText(copy, "strong", "achievement-card-title", definition.title);
+      appendText(copy, "span", "achievement-card-description", definition.description);
+      item.appendChild(copy);
+      const right = document.createElement("div");
+      right.className = "achievement-card-progress";
+      appendText(right, "span", "achievement-card-state", unlocked ? "UNLOCKED" : "LOCKED");
+      appendText(right, "span", "achievement-card-count", Math.min(meter.current, meter.target) + " / " + meter.target);
+      item.appendChild(right);
+      list.appendChild(item);
+    });
+  }
+
+  function showScreen(screenId) {
+    const engine = window.NOEL_ENGINE;
+    if (engine && typeof engine.showScreen === "function") {
+      engine.showScreen(screenId);
+    }
+  }
+
+  function announceUnlocks(newIds) {
+    const names = newIds.map((id) => {
+      const item = DEFINITIONS.find((entry) => entry.id === id);
+      return item ? item.title : "";
+    }).filter(Boolean);
+
+    const summary = names.length
+      ? "NEW ORNAMENT" + (names.length > 1 ? "S EARNED: " : " EARNED: ") + names.join(", ") + ". VISIT YOUR CHRISTMAS TREE!"
+      : "Run recorded. Keep playing to earn your next ornament.";
+
+    const feedback = byId("achievement-feedback");
+    const recent = byId("achievement-recent");
+    if (feedback) feedback.textContent = summary;
+    if (recent) recent.textContent = names.length
+      ? "RECENTLY EARNED: " + names.join(", ")
+      : summary;
+  }
+
+  function handleCompletedRun(event) {
+    const run = validRun(event);
+    if (!run || progress.processedRunIds.includes(run.runId)) return;
+
+    const previous = unlockedIds();
+    progress.processedRunIds.push(run.runId);
+    progress.processedRunIds = progress.processedRunIds.slice(-MAX_RUN_IDS);
+
+    progress.runCount = increment(progress.runCount, 1);
+    progress.totalCandies = increment(progress.totalCandies, run.candies);
+    progress.totalMeters = increment(progress.totalMeters, run.distance);
+    progress.maxCombo = Math.max(progress.maxCombo, run.bestCombo);
+
+    if (run.worldId && !progress.worlds.includes(run.worldId)) {
+      progress.worlds.push(run.worldId);
+    }
+    if (run.vehicleId && !progress.vehicles.includes(run.vehicleId)) {
+      progress.vehicles.push(run.vehicleId);
+    }
+
+    // Only a Classic Rush result can improve the Classic Rush personal-best milestone.
+    if (run.mode !== "local-duel" && run.gameMode !== "time-attack") {
+      if (progress.personalBestSeen > 0 && run.score > progress.personalBestSeen) {
+        progress.personalBestEarned = true;
+      }
+      progress.personalBestSeen = Math.max(progress.personalBestSeen, run.score);
+    }
+
+    const current = unlockedIds();
+    const justEarned = current.filter((id) => !previous.includes(id));
+    progress.recentUnlocks = justEarned.slice(0, 8);
+    saveProgress();
+    render();
+    announceUnlocks(justEarned);
+  }
+
+  function init() {
+    loadProgress();
+    render();
+
+    const openButton = byId("achievement-button");
+    const backButton = byId("achievement-back-button");
+    if (openButton) {
+      openButton.addEventListener("click", () => {
+        render();
+        showScreen("achievement-screen");
+      });
+    }
+    if (backButton) {
+      backButton.addEventListener("click", () => showScreen("home-screen"));
+    }
+
+    document.addEventListener("noel:gameover", handleCompletedRun);
+    window.addEventListener("storage", (event) => {
+      if (event.key !== STORAGE_KEY) return;
+      loadProgress();
+      render();
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+})();
+
+
+
+/*
+ * A12 — NOËL Local Duel controller.
+ * Runs two separate ordinary engine sessions on one device; it does not seed or
+ * synchronize obstacle courses. The engine remains the only simulation/RAF owner.
+ */
+(() => {
+  "use strict";
+
+  const WORLD_NAMES = Object.freeze({
+    "silent-village": "SILENT VILLAGE",
+    "midnight-sky": "MIDNIGHT SKY",
+    "aurora-peaks": "AURORA PEAKS",
+  });
+  const VEHICLE_NAMES = Object.freeze({
+    "santas-sleigh": "SANTA'S SLEIGH",
+    "reindeer": "REINDEER",
+    "noel-express": "NOËL EXPRESS",
+  });
+
+  const state = {
+    active: false,
+    stage: "idle",
+    player: 0,
+    runId: null,
+    worldId: null,
+    vehicleId: null,
+    scores: { player1: null, player2: null },
+    startedRunIds: [],
+    completedRunIds: [],
+  };
+
+  const byId = (id) => document.getElementById(id);
+  const engine = () => window.NOEL_ENGINE;
+  const safeScore = (value) =>
+    Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+  function selectedValue(name, fallback) {
+    const selected = document.querySelector('input[name="' + name + '"]:checked');
+    return selected && typeof selected.value === "string" ? selected.value : fallback;
+  }
+
+  function applySelection(name, value) {
+    const choices = document.querySelectorAll('input[name="' + name + '"]');
+    choices.forEach((choice) => {
+      choice.checked = choice.value === value;
+    });
+  }
+
+  function setText(id, value) {
+    const node = byId(id);
+    if (node) node.textContent = String(value);
+  }
+
+  function showScreen(id) {
+    const api = engine();
+    if (api && typeof api.showScreen === "function") api.showScreen(id);
+  }
+
+  function clearResultPresentation() {
+    const screen = byId("game-over-screen");
+    if (screen) screen.classList.remove("is-duel-result");
+    const result = byId("duel-run-result");
+    if (result) result.hidden = true;
+    const scoreEntry = byId("arcade-score-entry");
+    if (scoreEntry) scoreEntry.hidden = false;
+    const restart = byId("restart-button");
+    if (restart) restart.hidden = false;
+    setText("game-over-eyebrow", "RUN COMPLETE");
+    setText("game-over-title", "GAME OVER");
+    setText("game-over-copy", "Your Christmas run is in the books.");
+    setText("final-score-label", "FINAL SCORE");
+  }
+
+  function clearComparisonPresentation() {
+    setText("duel-player-one-score", "—");
+    setText("duel-player-two-score", "—");
+    setText("duel-winner-message", "The duel is complete.");
+  }
+
+  function resetDuelState() {
+    state.active = false;
+    state.stage = "idle";
+    state.player = 0;
+    state.runId = null;
+    state.worldId = null;
+    state.vehicleId = null;
+    state.scores = { player1: null, player2: null };
+    state.startedRunIds = [];
+    state.completedRunIds = [];
+    clearComparisonPresentation();
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.noelRunMode = "arcade";
+    }
+    clearResultPresentation();
+  }
+
+  function renderLobby() {
+    setText("duel-world-setting", WORLD_NAMES[state.worldId] || "SILENT VILLAGE");
+    setText("duel-vehicle-setting", VEHICLE_NAMES[state.vehicleId] || "SANTA'S SLEIGH");
+    setText("duel-lobby-status",
+      "Both players will use " + (WORLD_NAMES[state.worldId] || "SILENT VILLAGE") +
+      " and " + (VEHICLE_NAMES[state.vehicleId] || "SANTA'S SLEIGH") +
+      ". Courses are generated independently.");
+  }
+
+  function openLobby() {
+    resetDuelState();
+    state.active = true;
+    state.stage = "lobby";
+    state.worldId = selectedValue("selected-world", "silent-village");
+    state.vehicleId = selectedValue("selected-vehicle", "santas-sleigh");
+    renderLobby();
+    showScreen("local-duel-lobby");
+  }
+
+  function startPlayer(player) {
+    if (!state.active || ![1, 2].includes(player)) return;
+    if (player === 1 && state.scores.player1 !== null) return;
+    if (player === 2 && (state.scores.player1 === null || state.scores.player2 !== null)) return;
+
+    state.player = player;
+    state.stage = player === 1 ? "player-one-playing" : "player-two-playing";
+    state.runId = null;
+
+    // Keep the initial lobby selection fixed for both engine resets.
+    applySelection("selected-world", state.worldId);
+    applySelection("selected-vehicle", state.vehicleId);
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.noelRunMode = "local-duel";
+    }
+
+    const api = engine();
+    if (!api || typeof api.startGame !== "function") {
+      resetDuelState();
+      showScreen("home-screen");
+      return;
+    }
+    api.startGame();
+  }
+
+  function handleRunStart(event) {
+    if (!state.active || !["player-one-playing", "player-two-playing"].includes(state.stage)) return;
+    const detail = event && event.detail;
+    if (
+      !detail ||
+      detail.mode !== "local-duel" ||
+      typeof detail.runId !== "string" ||
+      detail.runId.length === 0 ||
+      detail.runId.length > 128 ||
+      detail.worldId !== state.worldId ||
+      detail.vehicleId !== state.vehicleId ||
+      state.startedRunIds.includes(detail.runId)
+    ) return;
+
+    state.runId = detail.runId;
+    state.startedRunIds.push(detail.runId);
+    state.startedRunIds = state.startedRunIds.slice(-8);
+  }
+
+  function renderPlayerResult(player, score) {
+    const screen = byId("game-over-screen");
+    const result = byId("duel-run-result");
+    const scoreEntry = byId("arcade-score-entry");
+    const restart = byId("restart-button");
+    if (screen) screen.classList.add("is-duel-result");
+    if (result) result.hidden = false;
+    if (scoreEntry) scoreEntry.hidden = true;
+    if (restart) restart.hidden = true;
+
+    setText("game-over-eyebrow", "LOCAL DUEL · INDEPENDENT RUN");
+    setText("game-over-title", player === 1 ? "PLAYER 1 RESULT" : "PLAYER 2 RESULT");
+    setText("game-over-copy",
+      player === 1
+        ? "Player 1's score is locked. Pass the device to Player 2."
+        : "Both independent runs are complete. Compare the final scores.");
+    setText("final-score-label", "PLAYER " + player + " SCORE");
+    setText("duel-run-instructions",
+      player === 1
+        ? "PLAYER 1 FINISHED · PLAYER 2, TAKE YOUR TURN WHEN READY."
+        : "PLAYER 2 FINISHED · VIEW THE FINAL DUEL SCOREBOARD.");
+    const next = byId("duel-next-button");
+    if (next) {
+      next.hidden = false;
+      next.textContent = player === 1 ? "PLAYER 2 READY" : "VIEW FINAL COMPARISON";
+    }
+    setText("final-score-value", String(score).padStart(6, "0"));
+  }
+
+  function handleGameOver(event) {
+    const detail = event && event.detail;
+    if (
+      !state.active ||
+      !["player-one-playing", "player-two-playing"].includes(state.stage) ||
+      !detail ||
+      detail.mode !== "local-duel" ||
+      typeof detail.runId !== "string" ||
+      detail.runId !== state.runId ||
+      state.completedRunIds.includes(detail.runId)
+    ) return;
+
+    const score = safeScore(detail.score);
+    if (score === null) return;
+
+    const player = state.player;
+    if (player === 1 && state.stage === "player-one-playing" && state.scores.player1 === null) {
+      state.scores.player1 = score;
+      state.stage = "player-one-result";
+    } else if (player === 2 && state.stage === "player-two-playing" &&
+      state.scores.player1 !== null && state.scores.player2 === null) {
+      state.scores.player2 = score;
+      state.stage = "player-two-result";
+    } else {
+      return;
+    }
+
+    state.completedRunIds.push(detail.runId);
+    state.runId = null;
+    renderPlayerResult(player, score);
+  }
+
+  function showComparison() {
+    if (!state.active || state.stage !== "player-two-result" ||
+      state.scores.player1 === null || state.scores.player2 === null) return;
+
+    const one = state.scores.player1;
+    const two = state.scores.player2;
+    setText("duel-player-one-score", String(one).padStart(6, "0"));
+    setText("duel-player-two-score", String(two).padStart(6, "0"));
+
+    if (one > two) {
+      setText("duel-winner-message", "PLAYER 1 WINS!");
+    } else if (two > one) {
+      setText("duel-winner-message", "PLAYER 2 WINS!");
+    } else {
+      setText("duel-winner-message", "IT'S A TIE!");
+    }
+    state.stage = "complete";
+    showScreen("duel-results-screen");
+  }
+
+  function prepareRematch() {
+    if (!state.active || state.stage !== "complete") return;
+    state.scores = { player1: null, player2: null };
+    state.startedRunIds = [];
+    state.completedRunIds = [];
+    state.player = 0;
+    state.runId = null;
+    state.stage = "lobby";
+    clearComparisonPresentation();
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.noelRunMode = "arcade";
+    }
+    clearResultPresentation();
+    renderLobby();
+    setText("duel-lobby-status", "Rematch ready. Player 1 takes the first turn.");
+    showScreen("local-duel-lobby");
+  }
+
+  function leaveDuel() {
+    resetDuelState();
+  }
+
+  function handleRunAbandon(event) {
+    const detail = event && event.detail;
+    if (
+      !state.active ||
+      !detail ||
+      detail.mode !== "local-duel" ||
+      !state.runId ||
+      detail.runId !== state.runId
+    ) return;
+
+    // An abandoned turn cancels the whole duel; it never becomes a score result.
+    leaveDuel();
+    setText("duel-lobby-status", "Duel cancelled. An abandoned run was not counted.");
+  }
+
+  function init() {
+    const openButton = byId("local-duel-button");
+    const startButton = byId("duel-start-button");
+    const lobbyBack = byId("duel-lobby-back-button");
+    const nextButton = byId("duel-next-button");
+    const rematchButton = byId("duel-rematch-button");
+    const duelHome = byId("duel-home-button");
+    const arcadeHome = byId("home-button");
+
+    if (openButton) openButton.addEventListener("click", openLobby);
+    if (startButton) startButton.addEventListener("click", () => startPlayer(1));
+    if (lobbyBack) lobbyBack.addEventListener("click", () => {
+      leaveDuel();
+      showScreen("home-screen");
+    });
+    if (nextButton) nextButton.addEventListener("click", () => {
+      if (state.stage === "player-one-result") startPlayer(2);
+      else if (state.stage === "player-two-result") showComparison();
+    });
+    if (rematchButton) rematchButton.addEventListener("click", prepareRematch);
+    if (duelHome) duelHome.addEventListener("click", () => {
+      leaveDuel();
+      showScreen("home-screen");
+    });
+    if (arcadeHome) arcadeHome.addEventListener("click", leaveDuel);
+
+    const brand = document.querySelector(".brand-mark");
+    if (brand) brand.addEventListener("click", leaveDuel);
+
+    document.addEventListener("noel:runstart", handleRunStart);
+    document.addEventListener("noel:gameover", handleGameOver);
+    document.addEventListener("noel:runabandon", handleRunAbandon);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+})();
+
+
+/*
+ * A14 — Offline NOËL score postcard.
+ * Personal-best ghost replay is intentionally not enabled: the legacy PR #19
+ * ghost sampled rendered-time lane positions and lacks fixed-step input events,
+ * game/rule versioning and deterministic course compatibility.
+ */
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "noel.leaderboard.v1";
+  const WORLD_NAMES = Object.freeze({
+    "silent-village": "SILENT VILLAGE",
+    "midnight-sky": "MIDNIGHT SKY",
+    "aurora-peaks": "AURORA PEAKS",
+  });
+  const VEHICLE_NAMES = Object.freeze({
+    "santas-sleigh": "SANTA'S SLEIGH",
+    "reindeer": "REINDEER",
+    "noel-express": "NOËL EXPRESS",
+  });
+  const MODE_NAMES = Object.freeze({
+    "classic-rush": "CLASSIC RUSH",
+    "time-attack": "TIME ATTACK",
+  });
+
+  let activeRun = null;
+  let renderedRunId = null;
+  let postcardText = "";
+
+  const byId = (id) => document.getElementById(id);
+
+  function safeScore(value) {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+
+  function readPreviousBest(gameMode) {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return 0;
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== "object" || Array.isArray(data)) return 0;
+      const key = gameMode === "time-attack" ? "timeAttackBest" : "best";
+      const value = data[key];
+      return safeScore(value) === null ? 0 : value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setStatus(message) {
+    const node = byId("postcard-status");
+    if (node) node.textContent = message;
+  }
+
+  function drawTree(ctx, x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#684322";
+    ctx.fillRect(-8, 24, 16, 28);
+    ctx.fillStyle = "#164b35";
+    ctx.beginPath();
+    ctx.moveTo(0, -76);
+    ctx.lineTo(-43, -5);
+    ctx.lineTo(43, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -43);
+    ctx.lineTo(-54, 28);
+    ctx.lineTo(54, 28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#d9b675";
+    ctx.beginPath();
+    ctx.moveTo(0, -91);
+    ctx.lineTo(7, -77);
+    ctx.lineTo(22, -75);
+    ctx.lineTo(11, -65);
+    ctx.lineTo(14, -50);
+    ctx.lineTo(0, -58);
+    ctx.lineTo(-14, -50);
+    ctx.lineTo(-11, -65);
+    ctx.lineTo(-22, -75);
+    ctx.lineTo(-7, -77);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#a52235";
+    ctx.fillRect(-27, -12, 8, 8);
+    ctx.fillRect(18, 6, 8, 8);
+    ctx.fillStyle = "#f5edd9";
+    ctx.fillRect(-4, -34, 8, 8);
+    ctx.restore();
+  }
+
+  function drawPostcard(run, recordLabel) {
+    const canvas = byId("postcard-canvas");
+    if (!canvas || typeof canvas.getContext !== "function") return false;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
+
+    const width = canvas.width;
+    const height = canvas.height;
+    const world = WORLD_NAMES[run.worldId];
+    const vehicle = VEHICLE_NAMES[run.vehicleId];
+    const mode = MODE_NAMES[run.gameMode];
+
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, "#081b25");
+    gradient.addColorStop(0.55, "#123a2d");
+    gradient.addColorStop(1, "#071710");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = "#d9b675";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(20, 20, width - 40, height - 40);
+    ctx.strokeStyle = "rgba(245,237,217,0.45)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(34, 34, width - 68, height - 68);
+
+    for (let i = 0; i < 34; i += 1) {
+      const x = 54 + ((i * 137) % 850);
+      const y = 52 + ((i * 83) % 480);
+      const size = i % 4 === 0 ? 5 : 3;
+      ctx.fillStyle = i % 3 === 0 ? "#d9b675" : "#f5edd9";
+      ctx.globalAlpha = 0.55 + (i % 4) * 0.1;
+      ctx.fillRect(x, y, size, size);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f5edd9";
+    ctx.font = "bold 38px Georgia, serif";
+    ctx.fillText("NOËL", 76, 112);
+    ctx.fillStyle = "#d9b675";
+    ctx.font = "bold 17px Arial, sans-serif";
+    ctx.fillText("CHRISTMAS RUSH", 80, 143);
+
+    drawTree(ctx, 790, 390, 1.65);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f5edd9";
+    ctx.font = "bold 20px Arial, sans-serif";
+    ctx.fillText("MY WINTER RUN", 80, 220);
+    ctx.fillStyle = "#d9b675";
+    ctx.font = "bold 74px Georgia, serif";
+    ctx.fillText(String(run.score).padStart(6, "0"), 76, 322);
+    ctx.fillStyle = "#f5edd9";
+    ctx.font = "bold 16px Arial, sans-serif";
+    ctx.fillText("FINAL SCORE", 82, 352);
+
+    ctx.fillStyle = "#f5edd9";
+    ctx.font = "bold 19px Arial, sans-serif";
+    ctx.fillText(world, 80, 418);
+    ctx.fillStyle = "#c2d0c2";
+    ctx.font = "16px Arial, sans-serif";
+    ctx.fillText(vehicle, 80, 448);
+    ctx.fillText(mode, 80, 478);
+
+    ctx.fillStyle = "#d9b675";
+    ctx.font = "bold 18px Arial, sans-serif";
+    ctx.fillText(recordLabel, 80, 525);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#c2d0c2";
+    ctx.font = "13px Arial, sans-serif";
+    ctx.fillText("AN OFFLINE CHRISTMAS CHALLENGE", 875, 548);
+    ctx.fillText("TEAM SYNARCHY · NOËL ARCADE", 875, 570);
+    return true;
+  }
+
+  function revealManualFallback(message) {
+    const field = byId("postcard-fallback");
+    const label = document.querySelector(".postcard-fallback-label");
+    if (field) {
+      field.value = postcardText;
+      field.hidden = false;
+      field.focus();
+      field.select();
+    }
+    if (label) label.hidden = false;
+    setStatus(message + " Select the text below and copy it manually.");
+  }
+
+  function onRunStart(event) {
+    const detail = event && event.detail;
+    const panel = byId("postcard-panel");
+    if (panel) panel.hidden = true;
+    const field = byId("postcard-fallback");
+    const label = document.querySelector(".postcard-fallback-label");
+    if (field) field.hidden = true;
+    if (label) label.hidden = true;
+    if (!detail || typeof detail.runId !== "string" || !detail.runId ||
+        detail.mode !== "arcade") {
+      activeRun = null;
+      return;
+    }
+    const gameMode = MODE_NAMES[detail.gameMode] ? detail.gameMode : "classic-rush";
+    activeRun = {
+      runId: detail.runId,
+      gameMode,
+      previousBest: readPreviousBest(gameMode),
+    };
+    renderedRunId = null;
+  }
+
+  function onGameOver(event) {
+    const detail = event && event.detail;
+    if (!detail || !activeRun || detail.runId !== activeRun.runId ||
+        renderedRunId === detail.runId || detail.mode !== "arcade") return;
+
+    const score = safeScore(detail.score);
+    if (score === null ||
+        !Object.prototype.hasOwnProperty.call(WORLD_NAMES, detail.worldId) ||
+        !Object.prototype.hasOwnProperty.call(VEHICLE_NAMES, detail.vehicleId)) {
+      activeRun = null;
+      return;
+    }
+
+    const run = {
+      score,
+      worldId: detail.worldId,
+      vehicleId: detail.vehicleId,
+      gameMode: activeRun.gameMode,
+    };
+    const recordLabel = activeRun.previousBest === null
+      ? "PERSONAL RECORD STATUS UNAVAILABLE"
+      : score > activeRun.previousBest
+        ? "NEW PERSONAL BEST!"
+        : "PERSONAL BEST CHALLENGE CONTINUES";
+    postcardText = [
+      "NOËL — CHRISTMAS RUSH",
+      "FINAL SCORE: " + String(score).padStart(6, "0"),
+      "WORLD: " + WORLD_NAMES[run.worldId],
+      "VEHICLE: " + VEHICLE_NAMES[run.vehicleId],
+      "MODE: " + MODE_NAMES[run.gameMode],
+      recordLabel,
+    ].join("\n");
+
+    const panel = byId("postcard-panel");
+    if (panel) panel.hidden = false;
+    const caption = byId("postcard-caption");
+    if (caption) caption.textContent = "A real result from your " + MODE_NAMES[run.gameMode] + " run.";
+    if (activeRun.previousBest === null) {
+      setStatus("Run saved to this postcard. Personal-record storage could not be read.");
+    } else {
+      setStatus(recordLabel);
+    }
+    if (!drawPostcard(run, recordLabel)) {
+      setStatus("Postcard preview is unavailable in this browser. Use the text fallback below.");
+      revealManualFallback("Postcard image generation is unavailable.");
+    } else {
+      const field = byId("postcard-fallback");
+      if (field) field.value = postcardText;
+    }
+    renderedRunId = detail.runId;
+    activeRun = null;
+  }
+
+  function savePostcard() {
+    const canvas = byId("postcard-canvas");
+    if (!canvas || typeof canvas.toBlob !== "function") {
+      revealManualFallback("PNG saving is unavailable in this browser.");
+      return;
+    }
+    try {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          revealManualFallback("The browser could not create the postcard PNG.");
+          return;
+        }
+        try {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "noel-christmas-postcard.png";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+          setStatus("POSTCARD PNG READY — CHECK YOUR DOWNLOADS.");
+        } catch (_) {
+          revealManualFallback("The browser blocked the postcard download.");
+        }
+      }, "image/png");
+    } catch (_) {
+      revealManualFallback("Postcard PNG saving failed.");
+    }
+  }
+
+  async function copyText() {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(postcardText);
+        setStatus("POSTCARD TEXT COPIED.");
+        return;
+      } catch (_) {
+        // Continue to the visible manual-copy fallback.
+      }
+    }
+    revealManualFallback("Clipboard access is unavailable.");
+  }
+
+  async function copyPostcard() {
+    const canvas = byId("postcard-canvas");
+    if (canvas && typeof canvas.toBlob === "function" &&
+        navigator.clipboard && typeof navigator.clipboard.write === "function" &&
+        typeof ClipboardItem !== "undefined") {
+      try {
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("PNG encoding failed");
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        setStatus("POSTCARD IMAGE COPIED.");
+        return;
+      } catch (_) {
+        await copyText();
+        return;
+      }
+    }
+    await copyText();
+  }
+
+  function init() {
+    const saveButton = byId("postcard-save-button");
+    const copyButton = byId("postcard-copy-button");
+    if (saveButton) saveButton.addEventListener("click", savePostcard);
+    if (copyButton) copyButton.addEventListener("click", copyPostcard);
+    document.addEventListener("noel:runstart", onRunStart);
+    document.addEventListener("noel:gameover", onGameOver);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
   }
 })();
