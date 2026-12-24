@@ -2,15 +2,13 @@
   "use strict";
 
   /* ==========================================================================
-     NOËL — Christmas Rush | Phase A08: Configuration-Driven World System
+     NOËL — Christmas Rush | Phase A09: Original Procedural Vehicle System
      Author: Arnav Patel (Lead Gameplay Engineer)
-     Scope:  Single shared render pipeline supporting the 3 UI-defined worlds:
-             silent-village (default fallback), midnight-sky, and aurora-peaks.
-             Reads input[name="selected-world"]:checked when a new run starts;
-             unknown/missing values fall back safely to silent-village.
-             Changing menu radio buttons during an active run never alters
-             the running world. Scoring, collisions, and difficulty remain
-             100% identical across worlds for fair leaderboard comparisons.
+     Scope:  Frozen VEHICLES registry matching PR #5 radio identifiers:
+             santas-sleigh (default), reindeer, and noel-express.
+             Purely cosmetic procedural pixel-art sprites & trails;
+             100% shared lane speed, collision hitbox, lives, scoring,
+             and difficulty curve for fair leaderboards.
      ========================================================================== */
 
   // --------------------------------------------------------------------------
@@ -200,6 +198,32 @@
     }),
   });
 
+  // Cosmetic vehicle registry (identical hitbox, handling, scoring & difficulty)
+  const DEFAULT_VEHICLE_ID = "santas-sleigh";
+  const VEHICLES = Object.freeze({
+    "santas-sleigh": Object.freeze({
+      id: "santas-sleigh",
+      name: "SANTA'S SLEIGH",
+      primaryColor: "#A52235",
+      accentColor: "#D9B675",
+      trailColor: "#D9B675",
+    }),
+    "reindeer": Object.freeze({
+      id: "reindeer",
+      name: "REINDEER",
+      primaryColor: "#7C4B2A",
+      accentColor: "#A52235",
+      trailColor: "#F5EDD9",
+    }),
+    "noel-express": Object.freeze({
+      id: "noel-express",
+      name: "NOËL EXPRESS",
+      primaryColor: "#102B25",
+      accentColor: "#D9B675",
+      trailColor: "#EBF2F0",
+    }),
+  });
+
   // Shared logical obstacle entity definitions
   const OBSTACLE_TYPES = Object.freeze([
     "ice-barrier",
@@ -251,6 +275,7 @@
     status: GAME_STATES.HOME,
     screen: "home-screen",
     worldId: DEFAULT_WORLD_ID, // Locked for the duration of an active run
+    vehicleId: DEFAULT_VEHICLE_ID, // Cosmetic ride locked for the active run
 
     // Player state
     player: {
@@ -350,6 +375,25 @@
     }
     const checked = document.querySelector('input[name="selected-world"]:checked');
     return resolveWorldId(checked && checked.value);
+  }
+
+  function resolveVehicleId(candidate) {
+    if (typeof candidate === "string" && Object.prototype.hasOwnProperty.call(VEHICLES, candidate)) {
+      return candidate;
+    }
+    return DEFAULT_VEHICLE_ID;
+  }
+
+  function getActiveVehicle() {
+    return VEHICLES[resolveVehicleId(state.vehicleId)];
+  }
+
+  function readSelectedVehicleId() {
+    if (typeof document.querySelector !== "function") {
+      return DEFAULT_VEHICLE_ID;
+    }
+    const checked = document.querySelector('input[name="selected-vehicle"]:checked');
+    return resolveVehicleId(checked && checked.value);
   }
 
   function updateWorldHeading() {
@@ -1437,6 +1481,161 @@
     ctx.restore();
   }
 
+  function drawReindeer(px, py) {
+    const { COLORS } = CONFIG;
+    const stride = state.reducedMotion ? 0 : Math.round(Math.sin(state.timing.elapsedSeconds * 16) * 5);
+    const bob = state.reducedMotion ? 0 : Math.abs(Math.sin(state.timing.elapsedSeconds * 16)) * -4;
+    const hitFlash = state.player.hitFlashTimer > 0;
+    const coat = hitFlash ? COLORS.ivory : "#85522F";
+    const coatDark = hitFlash ? COLORS.gold : "#5E371D";
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(13, 28, 43, 0.30)";
+    ctx.fillRect(px - 36, py + 24, 72, 10);
+
+    // Snow hoof trail puffs
+    if (!state.reducedMotion) {
+      ctx.fillStyle = "rgba(245, 237, 217, 0.55)";
+      ctx.fillRect(px - 18, py + 22 + stride, 8, 5);
+      ctx.fillRect(px + 10, py + 22 - stride, 8, 5);
+    }
+
+    ctx.save();
+    ctx.translate(px, Math.round(py + 2 + bob));
+    ctx.rotate(state.player.tilt);
+
+    // Animated galloping hooves
+    ctx.fillStyle = coatDark;
+    ctx.fillRect(-20, 4 + stride, 8, 16);
+    ctx.fillRect(-8, 6 - stride, 8, 16);
+    ctx.fillRect(8, 6 + stride, 8, 16);
+    ctx.fillRect(18, 4 - stride, 8, 16);
+    ctx.fillStyle = COLORS.midnight;
+    ctx.fillRect(-20, 18 + stride, 8, 4);
+    ctx.fillRect(-8, 20 - stride, 8, 4);
+    ctx.fillRect(8, 20 + stride, 8, 4);
+    ctx.fillRect(18, 18 - stride, 8, 4);
+
+    // Rounded torso & ivory tail
+    ctx.fillStyle = COLORS.midnight;
+    ctx.fillRect(-26, -18, 52, 26);
+    ctx.fillStyle = coat;
+    ctx.fillRect(-23, -15, 46, 20);
+    ctx.fillStyle = COLORS.ivory;
+    ctx.fillRect(-26, -14, 7, 10); // Fluffy tail
+
+    // Festive cranberry saddle blanket & gold brass bell
+    ctx.fillStyle = COLORS.cranberry;
+    ctx.fillRect(-10, -16, 22, 14);
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(-10, -4, 22, 3);
+    ctx.fillRect(8, -6, 6, 6);
+
+    // Neck, head, branching antlers & bright cranberry nose
+    ctx.fillStyle = coat;
+    ctx.fillRect(12, -32, 14, 22);
+    ctx.fillRect(8, -42, 24, 16);
+    ctx.fillStyle = COLORS.ivory;
+    ctx.fillRect(14, -36, 4, 4); // Eye highlight
+    ctx.fillStyle = COLORS.midnight;
+    ctx.fillRect(16, -35, 3, 3); // Eye
+    ctx.fillStyle = COLORS.cranberry;
+    ctx.fillRect(28, -36, 8, 7); // Glowing holiday nose
+
+    // Branching pixel antlers
+    ctx.fillStyle = "#C7A67B";
+    ctx.fillRect(6, -54, 4, 14);
+    ctx.fillRect(2, -56, 8, 4);
+    ctx.fillRect(2, -48, 6, 3);
+    ctx.fillRect(18, -54, 4, 14);
+    ctx.fillRect(18, -56, 8, 4);
+    ctx.fillRect(20, -48, 6, 3);
+
+    ctx.restore();
+  }
+
+  function drawNoelExpress(px, py) {
+    const { COLORS } = CONFIG;
+    const chug = state.reducedMotion ? 0 : Math.round(Math.sin(state.timing.elapsedSeconds * 18) * 1.5);
+    const hitFlash = state.player.hitFlashTimer > 0;
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(13, 28, 43, 0.36)";
+    ctx.fillRect(px - 44, py + 24, 88, 12);
+
+    ctx.save();
+    ctx.translate(px, Math.round(py + 2 + chug));
+    ctx.rotate(state.player.tilt);
+
+    // Animated steam puffs rising from smokestack
+    if (!state.reducedMotion) {
+      const puffPhase = (state.timing.elapsedSeconds * 3) % 1;
+      ctx.fillStyle = "rgba(245, 237, 217, 0.72)";
+      ctx.fillRect(-10 - Math.round(puffPhase * 12), -56 - Math.round(puffPhase * 14), 14, 10);
+      ctx.fillRect(4 - Math.round(puffPhase * 8), -66 - Math.round(puffPhase * 18), 18, 12);
+    }
+
+    // Iron wheels & golden connecting rod
+    ctx.fillStyle = COLORS.midnight;
+    ctx.fillRect(-38, 10, 18, 14);
+    ctx.fillRect(-10, 10, 18, 14);
+    ctx.fillRect(18, 10, 18, 14);
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(-34, 14, 10, 6);
+    ctx.fillRect(-6, 14, 10, 6);
+    ctx.fillRect(22, 14, 10, 6);
+    ctx.fillRect(-34, 16, 62, 3);
+
+    // Cranberry cowcatcher
+    ctx.fillStyle = hitFlash ? COLORS.ivory : COLORS.cranberry;
+    ctx.fillRect(28, 2, 16, 16);
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(32, 6, 10, 3);
+    ctx.fillRect(34, 12, 10, 3);
+
+    // Main locomotive evergreen boiler & cranberry cab
+    ctx.fillStyle = COLORS.midnight;
+    ctx.fillRect(-40, -26, 74, 38);
+    ctx.fillStyle = hitFlash ? COLORS.ivory : COLORS.evergreen;
+    ctx.fillRect(-10, -22, 42, 32);
+    ctx.fillStyle = hitFlash ? COLORS.ivory : COLORS.cranberry;
+    ctx.fillRect(-38, -36, 30, 46);
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(-42, -39, 38, 5); // Cab roof trim
+    ctx.fillRect(4, -22, 4, 32); // Gold boiler band
+    ctx.fillRect(18, -22, 4, 32); // Gold boiler band
+
+    // Warm glowing cab window & golden front headlight
+    ctx.fillStyle = COLORS.windowGlow;
+    ctx.fillRect(-32, -28, 18, 14);
+    ctx.fillRect(30, -14, 8, 10);
+
+    // Smokestack with snow/gold rim
+    ctx.fillStyle = COLORS.midnight;
+    ctx.fillRect(14, -44, 12, 22);
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillRect(11, -46, 18, 5);
+
+    // Tiny wrapped gift perched on coal roof
+    ctx.fillStyle = COLORS.ivory;
+    ctx.fillRect(-32, -46, 12, 8);
+    ctx.fillStyle = COLORS.cranberry;
+    ctx.fillRect(-27, -46, 2, 8);
+
+    ctx.restore();
+  }
+
+  function drawActiveVehicle(x, y) {
+    const vehicle = getActiveVehicle();
+    if (vehicle.id === "reindeer") {
+      drawReindeer(x, y);
+    } else if (vehicle.id === "noel-express") {
+      drawNoelExpress(x, y);
+    } else {
+      drawSantasSleigh(x, y);
+    }
+  }
+
   function drawBursts() {
     const list = state.entities.bursts;
     for (let i = 0; i < list.length; i += 1) {
@@ -1610,7 +1809,7 @@
       else drawCollectible(drawItems[i].ref);
     }
 
-    // 6. Hero Santa's Sleigh sprite (blinks gently during immunity)
+    // 6. Active cosmetic vehicle sprite (blinks gently during immunity)
     const playerPos = project(state.player.visualLane, CONFIG.PLAYER_Z);
     const sleighX = Math.round(playerPos.x);
     const sleighY = Math.round(playerPos.y);
@@ -1619,7 +1818,7 @@
       state.player.invulnTimer > 0 &&
       Math.floor(state.player.invulnTimer * 16) % 2 === 0;
     if (!isBlinkHidden) {
-      drawSantasSleigh(sleighX, sleighY);
+      drawActiveVehicle(sleighX, sleighY);
     }
 
     // 7. Burst sparks, world-tinted snowfall & floating combo popups
@@ -1815,8 +2014,9 @@
 
   function startGame() {
     stopLoop();
-    // Snapshot validated radio selection strictly when starting a new run
+    // Snapshot validated world & cosmetic vehicle radio selections strictly when a new run starts
     state.worldId = readSelectedWorldId();
+    state.vehicleId = readSelectedVehicleId();
     updateWorldHeading();
     buildStaticBackdropCache(false);
     resetRunState();
