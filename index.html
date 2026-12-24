@@ -65,6 +65,42 @@
         </button>
       </nav>
 
+      <section class="world-picker" aria-labelledby="world-picker-title">
+        <div class="world-picker-heading">
+          <p class="eyebrow">CHOOSE YOUR DESTINATION</p>
+          <h2 id="world-picker-title">SELECT YOUR WORLD</h2>
+          <p class="world-picker-copy">Three winter routes. One chance to make your record.</p>
+        </div>
+        <fieldset class="world-grid">
+          <legend class="visually-hidden">Choose a Christmas world</legend>
+          <label class="world-card">
+            <input class="world-choice" type="radio" name="selected-world" value="silent-village" checked>
+            <span class="world-card-face">
+              <span class="world-art world-art-village" aria-hidden="true"><i class="art-moon"></i><i class="art-house"></i><i class="art-tree"></i><i class="art-snow"></i></span>
+              <span class="world-card-info"><strong>01 · SILENT VILLAGE</strong><span>Quiet rooftops, warm windows and snowy streets.</span><em>BEGINNER ROUTE</em></span>
+              <span class="world-selected">✓ SELECTED</span>
+            </span>
+          </label>
+          <label class="world-card">
+            <input class="world-choice" type="radio" name="selected-world" value="midnight-sky">
+            <span class="world-card-face">
+              <span class="world-art world-art-sky" aria-hidden="true"><i class="art-moon"></i><i class="art-cloud"></i><i class="art-star"></i><i class="art-snow"></i></span>
+              <span class="world-card-info"><strong>02 · MIDNIGHT SKY</strong><span>Glide above the clouds beneath a field of stars.</span><em>SKY ROUTE</em></span>
+              <span class="world-selected">✓ SELECTED</span>
+            </span>
+          </label>
+          <label class="world-card">
+            <input class="world-choice" type="radio" name="selected-world" value="aurora-peaks">
+            <span class="world-card-face">
+              <span class="world-art world-art-aurora" aria-hidden="true"><i class="art-moon"></i><i class="art-peak"></i><i class="art-aurora"></i><i class="art-snow"></i></span>
+              <span class="world-card-info"><strong>03 · AURORA PEAKS</strong><span>Wind through icy peaks under glowing auroras.</span><em>ALPINE ROUTE</em></span>
+            </span>
+            <span class="world-selected">✓ SELECTED</span>
+          </label>
+        </fieldset>
+        <p class="world-picker-note">WORLD PREVIEW: selection is stored in this page's radio control; gameplay world mapping is a later engine integration.</p>
+      </section>
+
       <div class="home-footer">
         <span class="blink">PRESS ENTER TO START</span>
         <span class="footer-separator">✦</span>
