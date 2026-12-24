@@ -2139,7 +2139,8 @@
     state.input.rightHeld = false;
     transitionTo(GAME_STATES.GAME_OVER);
 
-    if (state.run.score > state.run.bestScore) {
+    // Local duel results are compared only inside the duel, never as arcade personal bests.
+    if (state.run.mode !== "local-duel" && state.run.score > state.run.bestScore) {
       state.run.bestScore = state.run.score;
     }
 
