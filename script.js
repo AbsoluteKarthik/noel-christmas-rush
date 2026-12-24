@@ -3505,3 +3505,343 @@
     init();
   }
 })();
+
+
+/*
+ * A14 — Offline NOËL score postcard.
+ * Personal-best ghost replay is intentionally not enabled: the legacy PR #19
+ * ghost sampled rendered-time lane positions and lacks fixed-step input events,
+ * game/rule versioning and deterministic course compatibility.
+ */
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "noel.leaderboard.v1";
+  const WORLD_NAMES = Object.freeze({
+    "silent-village": "SILENT VILLAGE",
+    "midnight-sky": "MIDNIGHT SKY",
+    "aurora-peaks": "AURORA PEAKS",
+  });
+  const VEHICLE_NAMES = Object.freeze({
+    "santas-sleigh": "SANTA'S SLEIGH",
+    "reindeer": "REINDEER",
+    "noel-express": "NOËL EXPRESS",
+  });
+  const MODE_NAMES = Object.freeze({
+    "classic-rush": "CLASSIC RUSH",
+    "time-attack": "TIME ATTACK",
+  });
+
+  let activeRun = null;
+  let renderedRunId = null;
+  let postcardText = "";
+
+  const byId = (id) => document.getElementById(id);
+
+  function safeScore(value) {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+
+  function readPreviousBest(gameMode) {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return 0;
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== "object" || Array.isArray(data)) return 0;
+      const key = gameMode === "time-attack" ? "timeAttackBest" : "best";
+      const value = data[key];
+      return safeScore(value) === null ? 0 : value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setStatus(message) {
+    const node = byId("postcard-status");
+    if (node) node.textContent = message;
+  }
+
+  function drawTree(ctx, x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#684322";
+    ctx.fillRect(-8, 24, 16, 28);
+    ctx.fillStyle = "#164b35";
+    ctx.beginPath();
+    ctx.moveTo(0, -76);
+    ctx.lineTo(-43, -5);
+    ctx.lineTo(43, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -43);
+    ctx.lineTo(-54, 28);
+    ctx.lineTo(54, 28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#d9b675";
+    ctx.beginPath();
+    ctx.moveTo(0, -91);
+    ctx.lineTo(7, -77);
+    ctx.lineTo(22, -75);
+    ctx.lineTo(11, -65);
+    ctx.lineTo(14, -50);
+    ctx.lineTo(0, -58);
+    ctx.lineTo(-14, -50);
+    ctx.lineTo(-11, -65);
+    ctx.lineTo(-22, -75);
+    ctx.lineTo(-7, -77);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#a52235";
+    ctx.fillRect(-27, -12, 8, 8);
+    ctx.fillRect(18, 6, 8, 8);
+    ctx.fillStyle = "#f5edd9";
+    ctx.fillRect(-4, -34, 8, 8);
+    ctx.restore();
+  }
+
+  function drawPostcard(run, recordLabel) {
+    const canvas = byId("postcard-canvas");
+    if (!canvas || typeof canvas.getContext !== "function") return false;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
+
+    const width = canvas.width;
+    const height = canvas.height;
+    const world = WORLD_NAMES[run.worldId];
+    const vehicle = VEHICLE_NAMES[run.vehicleId];
+    const mode = MODE_NAMES[run.gameMode];
+
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, "#081b25");
+    gradient.addColorStop(0.55, "#123a2d");
+    gradient.addColorStop(1, "#071710");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = "#d9b675";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(20, 20, width - 40, height - 40);
+    ctx.strokeStyle = "rgba(245,237,217,0.45)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(34, 34, width - 68, height - 68);
+
+    for (let i = 0; i < 34; i += 1) {
+      const x = 54 + ((i * 137) % 850);
+      const y = 52 + ((i * 83) % 480);
+      const size = i % 4 === 0 ? 5 : 3;
+      ctx.fillStyle = i % 3 === 0 ? "#d9b675" : "#f5edd9";
+      ctx.globalAlpha = 0.55 + (i % 4) * 0.1;
+      ctx.fillRect(x, y, size, size);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f5edd9";
+    ctx.font = "bold 38px Georgia, serif";
+    ctx.fillText("NOËL", 76, 112);
+    ctx.fillStyle = "#d9b675";
+    ctx.font = "bold 17px Arial, sans-serif";
+    ctx.fillText("CHRISTMAS RUSH", 80, 143);
+
+    drawTree(ctx, 790, 390, 1.65);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f5edd9";
+    ctx.font = "bold 20px Arial, sans-serif";
+    ctx.fillText("MY WINTER RUN", 80, 220);
+    ctx.fillStyle = "#d9b675";
+    ctx.font = "bold 74px Georgia, serif";
+    ctx.fillText(String(run.score).padStart(6, "0"), 76, 322);
+    ctx.fillStyle = "#f5edd9";
+    ctx.font = "bold 16px Arial, sans-serif";
+    ctx.fillText("FINAL SCORE", 82, 352);
+
+    ctx.fillStyle = "#f5edd9";
+    ctx.font = "bold 19px Arial, sans-serif";
+    ctx.fillText(world, 80, 418);
+    ctx.fillStyle = "#c2d0c2";
+    ctx.font = "16px Arial, sans-serif";
+    ctx.fillText(vehicle, 80, 448);
+    ctx.fillText(mode, 80, 478);
+
+    ctx.fillStyle = "#d9b675";
+    ctx.font = "bold 18px Arial, sans-serif";
+    ctx.fillText(recordLabel, 80, 525);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#c2d0c2";
+    ctx.font = "13px Arial, sans-serif";
+    ctx.fillText("AN OFFLINE CHRISTMAS CHALLENGE", 875, 548);
+    ctx.fillText("TEAM SYNARCHY · NOËL ARCADE", 875, 570);
+    return true;
+  }
+
+  function revealManualFallback(message) {
+    const field = byId("postcard-fallback");
+    const label = document.querySelector(".postcard-fallback-label");
+    if (field) {
+      field.value = postcardText;
+      field.hidden = false;
+      field.focus();
+      field.select();
+    }
+    if (label) label.hidden = false;
+    setStatus(message + " Select the text below and copy it manually.");
+  }
+
+  function onRunStart(event) {
+    const detail = event && event.detail;
+    const panel = byId("postcard-panel");
+    if (panel) panel.hidden = true;
+    const field = byId("postcard-fallback");
+    const label = document.querySelector(".postcard-fallback-label");
+    if (field) field.hidden = true;
+    if (label) label.hidden = true;
+    if (!detail || typeof detail.runId !== "string" || !detail.runId ||
+        detail.mode !== "arcade") {
+      activeRun = null;
+      return;
+    }
+    const gameMode = MODE_NAMES[detail.gameMode] ? detail.gameMode : "classic-rush";
+    activeRun = {
+      runId: detail.runId,
+      gameMode,
+      previousBest: readPreviousBest(gameMode),
+    };
+    renderedRunId = null;
+  }
+
+  function onGameOver(event) {
+    const detail = event && event.detail;
+    if (!detail || !activeRun || detail.runId !== activeRun.runId ||
+        renderedRunId === detail.runId || detail.mode !== "arcade") return;
+
+    const score = safeScore(detail.score);
+    if (score === null ||
+        !Object.prototype.hasOwnProperty.call(WORLD_NAMES, detail.worldId) ||
+        !Object.prototype.hasOwnProperty.call(VEHICLE_NAMES, detail.vehicleId)) {
+      activeRun = null;
+      return;
+    }
+
+    const run = {
+      score,
+      worldId: detail.worldId,
+      vehicleId: detail.vehicleId,
+      gameMode: activeRun.gameMode,
+    };
+    const recordLabel = activeRun.previousBest === null
+      ? "PERSONAL RECORD STATUS UNAVAILABLE"
+      : score > activeRun.previousBest
+        ? "NEW PERSONAL BEST!"
+        : "PERSONAL BEST CHALLENGE CONTINUES";
+    postcardText = [
+      "NOËL — CHRISTMAS RUSH",
+      "FINAL SCORE: " + String(score).padStart(6, "0"),
+      "WORLD: " + WORLD_NAMES[run.worldId],
+      "VEHICLE: " + VEHICLE_NAMES[run.vehicleId],
+      "MODE: " + MODE_NAMES[run.gameMode],
+      recordLabel,
+    ].join("\n");
+
+    const panel = byId("postcard-panel");
+    if (panel) panel.hidden = false;
+    const caption = byId("postcard-caption");
+    if (caption) caption.textContent = "A real result from your " + MODE_NAMES[run.gameMode] + " run.";
+    if (activeRun.previousBest === null) {
+      setStatus("Run saved to this postcard. Personal-record storage could not be read.");
+    } else {
+      setStatus(recordLabel);
+    }
+    if (!drawPostcard(run, recordLabel)) {
+      setStatus("Postcard preview is unavailable in this browser. Use the text fallback below.");
+      revealManualFallback("Postcard image generation is unavailable.");
+    } else {
+      const field = byId("postcard-fallback");
+      if (field) field.value = postcardText;
+    }
+    renderedRunId = detail.runId;
+    activeRun = null;
+  }
+
+  function savePostcard() {
+    const canvas = byId("postcard-canvas");
+    if (!canvas || typeof canvas.toBlob !== "function") {
+      revealManualFallback("PNG saving is unavailable in this browser.");
+      return;
+    }
+    try {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          revealManualFallback("The browser could not create the postcard PNG.");
+          return;
+        }
+        try {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "noel-christmas-postcard.png";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+          setStatus("POSTCARD PNG READY — CHECK YOUR DOWNLOADS.");
+        } catch (_) {
+          revealManualFallback("The browser blocked the postcard download.");
+        }
+      }, "image/png");
+    } catch (_) {
+      revealManualFallback("Postcard PNG saving failed.");
+    }
+  }
+
+  async function copyText() {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(postcardText);
+        setStatus("POSTCARD TEXT COPIED.");
+        return;
+      } catch (_) {
+        // Continue to the visible manual-copy fallback.
+      }
+    }
+    revealManualFallback("Clipboard access is unavailable.");
+  }
+
+  async function copyPostcard() {
+    const canvas = byId("postcard-canvas");
+    if (canvas && typeof canvas.toBlob === "function" &&
+        navigator.clipboard && typeof navigator.clipboard.write === "function" &&
+        typeof ClipboardItem !== "undefined") {
+      try {
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("PNG encoding failed");
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        setStatus("POSTCARD IMAGE COPIED.");
+        return;
+      } catch (_) {
+        await copyText();
+        return;
+      }
+    }
+    await copyText();
+  }
+
+  function init() {
+    const saveButton = byId("postcard-save-button");
+    const copyButton = byId("postcard-copy-button");
+    if (saveButton) saveButton.addEventListener("click", savePostcard);
+    if (copyButton) copyButton.addEventListener("click", copyPostcard);
+    document.addEventListener("noel:runstart", onRunStart);
+    document.addEventListener("noel:gameover", onGameOver);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+})();

@@ -315,6 +315,22 @@
         <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
         <p id="save-score-status" class="score-save-status" role="status" aria-live="polite"></p>
       </div>
+      <section id="postcard-panel" class="postcard-panel" hidden aria-labelledby="postcard-title">
+        <p class="eyebrow">A LITTLE CHRISTMAS KEEPSAKE</p>
+        <h3 id="postcard-title">YOUR NOËL SCORE POSTCARD</h3>
+        <p class="postcard-intro">A local snapshot of this completed run. No account or network required.</p>
+        <figure class="postcard-preview">
+          <canvas id="postcard-canvas" width="960" height="600" role="img" aria-label="NOËL Christmas Rush score postcard"></canvas>
+          <figcaption id="postcard-caption">Your completed run, made into a Christmas postcard.</figcaption>
+        </figure>
+        <div class="postcard-actions">
+          <button id="postcard-save-button" class="action-button" type="button">SAVE POSTCARD PNG</button>
+          <button id="postcard-copy-button" class="text-button" type="button">COPY POSTCARD</button>
+        </div>
+        <p id="postcard-status" class="score-save-status" role="status" aria-live="polite"></p>
+        <label class="postcard-fallback-label" for="postcard-fallback" hidden>MANUAL COPY FALLBACK</label>
+        <textarea id="postcard-fallback" class="postcard-fallback" rows="5" readonly hidden aria-label="Postcard text for manual copying"></textarea>
+      </section>
       <p id="achievement-feedback" class="achievement-feedback" role="status" aria-live="polite"></p>
       <button id="restart-button" class="text-button" type="button">PLAY AGAIN</button>
       <button id="home-button" class="text-button" type="button">MAIN MENU</button>
