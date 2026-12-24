@@ -296,6 +296,7 @@
 
   const SCREEN_IDS = Object.freeze([
     "home-screen",
+    "challenge-lobby-screen",
     "local-duel-lobby",
     "duel-results-screen",
     "game-screen",
@@ -312,6 +313,15 @@
     "pause-overlay",
     "play-button",
     "local-duel-button",
+    "challenge-duel-button",
+    "challenge-world-select",
+    "challenge-generated-code",
+    "challenge-generate-button",
+    "challenge-copy-button",
+    "challenge-entry-code",
+    "challenge-start-button",
+    "challenge-lobby-back-button",
+    "challenge-status",
     "duel-start-button",
     "duel-lobby-back-button",
     "duel-next-button",
