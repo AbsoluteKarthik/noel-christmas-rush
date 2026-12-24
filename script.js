@@ -441,20 +441,21 @@
     } else {
       // Aurora ribbons and sharper alpine silhouettes.
       ctx.save();
+      const auroraDrift = Math.sin(state.timing.elapsedSeconds * 0.45) * 18;
       ctx.globalAlpha = 0.58;
       ctx.strokeStyle = "#75D7B4";
       ctx.lineWidth = 9;
       ctx.beginPath();
-      ctx.moveTo(30, 132);
-      ctx.bezierCurveTo(180, 25, 285, 190, 430, 92);
-      ctx.bezierCurveTo(560, 20, 650, 110, 780, 48);
+      ctx.moveTo(30, 132 + auroraDrift * 0.25);
+      ctx.bezierCurveTo(180, 25 + auroraDrift, 285, 190 - auroraDrift, 430, 92 + auroraDrift * 0.4);
+      ctx.bezierCurveTo(560, 20 - auroraDrift * 0.5, 650, 110 + auroraDrift, 780, 48);
       ctx.stroke();
       ctx.strokeStyle = "#8AB8E8";
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.moveTo(0, 174);
-      ctx.bezierCurveTo(190, 90, 300, 205, 490, 132);
-      ctx.bezierCurveTo(620, 78, 700, 160, 800, 112);
+      ctx.moveTo(0, 174 - auroraDrift * 0.2);
+      ctx.bezierCurveTo(190, 90 - auroraDrift, 300, 205 + auroraDrift, 490, 132);
+      ctx.bezierCurveTo(620, 78 + auroraDrift * 0.4, 700, 160 - auroraDrift, 800, 112);
       ctx.stroke();
       ctx.restore();
       ctx.fillStyle = "#F5EDD9";
