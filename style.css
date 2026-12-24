@@ -241,3 +241,5 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
 .social-share-panel .small-button { max-width: 100%; }
 .share-code { margin: 0; color: var(--gold-bright); font: 700 14px var(--pixel); letter-spacing: 1px; overflow-wrap: anywhere; }
 #challenge-status { min-height: 14px; }
+
+.postcard-preview { max-width: 100%; margin: 0; color: var(--ivory); font: 10px/1.6 var(--pixel); white-space: pre-line; overflow-wrap: anywhere; }
