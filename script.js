@@ -56,6 +56,9 @@
     SWIPE_THRESHOLD_PX: 28, // Minimum horizontal drag for swipe
     MAX_LIVES: 3,
     SCORE_DIGITS: 6,
+    HIGH_SCORE_KEY: "noel-high-scores-v1",
+    PERSONAL_BEST_KEY: "noel-personal-best-v1",
+    LEADERBOARD_LIMIT: 10,
 
     // Bounded snow particles for minimal stage backdrop
     SNOW_COUNT: 36,
@@ -119,6 +122,11 @@
   const OPTIONAL_DOM_IDS = Object.freeze([
     "lives-value",
     "time-value",
+    "player-name",
+    "save-score-button",
+    "save-score-status",
+    "leaderboard-list",
+    "leaderboard-empty",
   ]);
 
   // --------------------------------------------------------------------------
@@ -178,6 +186,7 @@
       distance: 0,
       candies: 0,
       mode: "solo_rush",
+      scoreSaved: false,
       powerups: { shield: 0, magnet: 0, boost: 0 },
     },
   };
@@ -258,6 +267,104 @@
     const clamped = Math.max(0, Math.min(CONFIG.MAX_LIVES, Math.floor(lives)));
     if (clamped === 0) return "—";
     return Array(clamped).fill("♥").join(" ");
+  }
+
+  function readStoredScores() {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(CONFIG.HIGH_SCORE_KEY) || "[]");
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter((entry) =>
+        entry &&
+        typeof entry.name === "string" &&
+        Number.isFinite(Number(entry.score)) &&
+        Number(entry.score) >= 0 &&
+        (entry.mode === "solo_rush" || entry.mode === "time_attack")
+      ).map((entry) => ({
+        name: entry.name.slice(0, 12),
+        score: Math.floor(Number(entry.score)),
+        mode: entry.mode,
+        date: typeof entry.date === "string" ? entry.date : "",
+      })).sort((a, b) => b.score - a.score).slice(0, CONFIG.LEADERBOARD_LIMIT);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function readPersonalBest() {
+    try {
+      const value = Number(window.localStorage.getItem(CONFIG.PERSONAL_BEST_KEY) || 0);
+      return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+    } catch (error) {
+      return 0;
+    }
+  }
+
+  function persistPersonalBest() {
+    try {
+      const storedBest = readPersonalBest();
+      const nextBest = Math.max(storedBest, Math.floor(state.run.score));
+      window.localStorage.setItem(CONFIG.PERSONAL_BEST_KEY, String(nextBest));
+      state.run.bestScore = nextBest;
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function renderLeaderboard() {
+    const list = dom["leaderboard-list"];
+    const empty = dom["leaderboard-empty"];
+    if (!list) return;
+    const scores = readStoredScores();
+    list.textContent = "";
+    if (empty) empty.hidden = scores.length > 0;
+
+    scores.forEach((entry, index) => {
+      const item = document.createElement("li");
+      const rank = document.createElement("span");
+      const player = document.createElement("span");
+      const mode = document.createElement("small");
+      const score = document.createElement("strong");
+      rank.textContent = String(index + 1).padStart(2, "0");
+      player.textContent = entry.name;
+      mode.textContent = entry.mode === "time_attack" ? "TIME ATTACK" : "SOLO RUSH";
+      score.textContent = formatScore(entry.score);
+      item.append(rank, player, mode, score);
+      list.appendChild(item);
+    });
+  }
+
+  function saveCurrentScore() {
+    if (state.run.scoreSaved || state.status !== GAME_STATES.GAME_OVER) return;
+    const nameInput = dom["player-name"];
+    const rawName = nameInput ? nameInput.value : "";
+    const name = String(rawName || "").trim().replace(/[^a-z0-9 _-]/gi, "").slice(0, 12) || "PLAYER 1";
+    const scores = readStoredScores();
+    scores.push({
+      name,
+      score: Math.floor(state.run.score),
+      mode: state.run.mode,
+      date: new Date().toISOString(),
+    });
+    scores.sort((a, b) => b.score - a.score);
+    const topScores = scores.slice(0, CONFIG.LEADERBOARD_LIMIT);
+
+    try {
+      window.localStorage.setItem(CONFIG.HIGH_SCORE_KEY, JSON.stringify(topScores));
+      state.run.scoreSaved = true;
+      if (nameInput) nameInput.value = name;
+      if (dom["save-score-button"]) dom["save-score-button"].disabled = true;
+      if (dom["save-score-status"]) {
+        dom["save-score-status"].textContent = topScores.some((entry) =>
+          entry.name === name && entry.score === Math.floor(state.run.score) && entry.mode === state.run.mode
+        ) ? "SCORE SAVED TO THE HALL OF FAME!" : "SCORE SAVED — KEEP CHASING THE TOP 10!";
+      }
+      renderLeaderboard();
+    } catch (error) {
+      if (dom["save-score-status"]) {
+        dom["save-score-status"].textContent = "SAVING IS UNAVAILABLE IN THIS BROWSER.";
+      }
+    }
   }
 
   function generateRunId() {
@@ -852,6 +959,9 @@
   function resetRunState() {
     state.run.activeRunId = generateRunId();
     state.run.gameOverDispatched = false;
+    state.run.scoreSaved = false;
+    if (dom["save-score-button"]) dom["save-score-button"].disabled = false;
+    if (dom["save-score-status"]) dom["save-score-status"].textContent = "";
     state.run.score = 0;
     state.run.combo = 1;
     state.run.bestCombo = 1;
@@ -949,10 +1059,7 @@
     clearActiveSwipe();
     transitionTo(GAME_STATES.GAME_OVER);
 
-    if (state.run.score > state.run.bestScore) {
-      state.run.bestScore = state.run.score;
-    }
-
+    persistPersonalBest();
     updateHud();
 
     // Emit exactly once per completed run on document with bubbles: true
@@ -1145,8 +1252,12 @@
         stopLoop();
         clearActiveSwipe();
         transitionTo(GAME_STATES.HOME);
+        renderLeaderboard();
         showScreen("leaderboard-screen");
       });
+    }
+    if (dom["save-score-button"]) {
+      dom["save-score-button"].addEventListener("click", saveCurrentScore);
     }
     if (dom["leaderboard-back-button"]) {
       dom["leaderboard-back-button"].addEventListener("click", returnToHome);
@@ -1170,7 +1281,9 @@
     cacheAndValidateDom();
     initCanvas();
     initSnowflakes();
+    state.run.bestScore = readPersonalBest();
     bindEvents();
+    renderLeaderboard();
     updateHud();
     render();
     showScreen("home-screen");
