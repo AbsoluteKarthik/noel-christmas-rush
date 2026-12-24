@@ -1137,7 +1137,7 @@ body.is-arcade { padding: 0; overflow: hidden; }
 .is-arcade .stat dt { font-size: clamp(7px, 1.6vw, 10px); letter-spacing: 0; }
 .is-arcade .stat dd { font-size: clamp(10px, 2.9vw, 19px); margin-top: 3px; white-space: nowrap; }
 .is-arcade .game-stage {
-  grid-row: 5; min-height: 0; width: 100%; height: 100%; margin: 0;
+  grid-row: 4; min-height: 0; width: 100%; height: 100%; margin: 0;
   display: grid; place-items: center; border: 0; box-shadow: none; background: #071710;
 }
 .is-arcade #game-canvas { width: min(100%, 800px, calc(133.333vh - 260px)); max-width: 100%; border: 1px solid var(--line); }
@@ -1145,7 +1145,7 @@ body.is-arcade { padding: 0; overflow: hidden; }
   .is-arcade .game-stage { container-type: size; }
   .is-arcade #game-canvas { width: min(100cqw, 133.333cqh, 800px); }
 }
-.is-arcade .game-controls { grid-row: 6; padding: 0; position: static; gap: 12px; background: none; border: 0; }
+.is-arcade .game-controls { grid-row: 5; padding: 0; position: static; gap: 12px; background: none; border: 0; }
 .is-arcade .game-controls span { flex: 1; max-width: 260px; }
 .is-arcade .control-button { flex: 1; max-width: 200px; min-height: 54px; }
 .is-arcade .game-overlay { z-index: 2; }
@@ -1587,3 +1587,115 @@ body.is-arcade .frost-footer-horizon {
 }
 
 
+/* Frosted Ice Glass picker panels + per-world signature glows + Cranberry Velvet accents. */
+.world-picker,
+.vehicle-picker,
+.arcade-mode-picker {
+  border-color: rgba(185, 220, 225, 0.36);
+  background: linear-gradient(160deg, rgba(11, 25, 41, 0.88), rgba(7, 22, 16, 0.94));
+  box-shadow: 0 12px 32px rgba(2, 10, 14, 0.55), inset 0 1px 0 rgba(245, 237, 217, 0.08);
+}
+.world-picker-heading h2,
+.vehicle-picker-heading h2 {
+  background: linear-gradient(180deg, #F5EDD9 0%, #B9DCE1 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.world-picker-heading .eyebrow,
+.vehicle-picker-heading .eyebrow {
+  color: #9fd0d9;
+}
+.world-card:nth-of-type(1):hover .world-card-face,
+.world-card:nth-of-type(1) .world-choice:checked + .world-card-face {
+  border-color: #f0b96b;
+  box-shadow: 0 0 20px rgba(240, 185, 107, 0.28), inset 0 0 0 1px rgba(240, 185, 107, 0.25);
+}
+.world-card:nth-of-type(1) .world-choice:checked + .world-card-face .world-selected,
+.world-card:nth-of-type(1) .world-choice:checked ~ .world-selected {
+  background: #f0b96b;
+  color: #17120a;
+}
+.world-card:nth-of-type(2):hover .world-card-face,
+.world-card:nth-of-type(2) .world-choice:checked + .world-card-face {
+  border-color: #b9dce1;
+  box-shadow: 0 0 22px rgba(185, 220, 225, 0.30), inset 0 0 0 1px rgba(185, 220, 225, 0.28);
+}
+.world-card:nth-of-type(2) .world-choice:checked + .world-card-face .world-selected,
+.world-card:nth-of-type(2) .world-choice:checked ~ .world-selected {
+  background: linear-gradient(90deg, #b9dce1, #f5edd9);
+  color: #091826;
+}
+.world-card:nth-of-type(3):hover .world-card-face,
+.world-card:nth-of-type(3) .world-choice:checked + .world-card-face {
+  border-color: #7be0b8;
+  box-shadow: 0 0 22px rgba(123, 224, 184, 0.28), inset 0 0 0 1px rgba(123, 224, 184, 0.25);
+}
+.world-card:nth-of-type(3) .world-choice:checked + .world-card-face .world-selected,
+.world-card:nth-of-type(3) .world-choice:checked ~ .world-selected {
+  background: #7be0b8;
+  color: #06201b;
+}
+.vehicle-choice:checked + .vehicle-card-face {
+  border-color: #d9b675;
+  box-shadow: 0 0 20px rgba(165, 34, 53, 0.34), inset 0 0 0 1px rgba(217, 182, 117, 0.22);
+}
+.vehicle-choice:checked + .vehicle-card-face .vehicle-selected,
+.vehicle-choice:checked ~ .vehicle-selected {
+  background: #a52235;
+  color: #f5edd9;
+  border: 1px solid rgba(217, 182, 117, 0.72);
+}
+
+/* Engraved brass nameplate footer + crisp spec strip. */
+.cabinet-bottomline {
+  position: relative;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-top: 1px solid transparent;
+  background:
+    linear-gradient(90deg, transparent, rgba(217, 182, 117, 0.48), transparent) top / 100% 1px no-repeat,
+    rgba(5, 16, 12, 0.58);
+}
+.cabinet-bottomline span:last-child {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 182, 117, 0.38);
+  background: rgba(16, 43, 37, 0.55);
+  color: var(--gold);
+  letter-spacing: 0.14em;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.cabinet-bottomline span:last-child:hover {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 10px rgba(255, 228, 162, 0.28);
+}
+.page-footer {
+  padding: 16px 6px 4px;
+  border-top: 1px solid rgba(217, 182, 117, 0.18);
+  color: #9cb2a6;
+}
+@keyframes heart-glow {
+  0%, 100% { transform: scale(1); text-shadow: 0 0 6px rgba(217, 71, 79, 0.45); }
+  50% { transform: scale(1.22); text-shadow: 0 0 12px rgba(255, 228, 162, 0.72), 0 0 18px rgba(217, 71, 79, 0.65); }
+}
+.north-pole-heart {
+  display: inline-block;
+  color: var(--cranberry-bright);
+  animation: heart-glow 2.2s ease-in-out infinite;
+}
+@media (max-width: 760px) {
+  .cabinet-bottomline {
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 8px;
+    text-align: center;
+  }
+  .page-footer {
+    gap: 8px;
+    padding: 14px 6px 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .north-pole-heart { animation: none !important; }
+}
