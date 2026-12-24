@@ -13,6 +13,7 @@
   --ice: #b9dce1;
   --line: rgba(217, 182, 117, .42);
   --display: "Impact", "Arial Black", "Helvetica Neue", sans-serif;
+  --script: "Caveat", "Snell Roundhand", "Bradley Hand", "Segoe Script", "Lucida Handwriting", cursive;
   --pixel: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -79,7 +80,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold-bright
 .title-lockup, .main-menu, .home-footer { position: relative; z-index: 4; }
 .title-lockup { align-self: start; padding-top: 42px; text-align: center; text-shadow: 3px 4px #07140f; }
 .eyebrow { margin: 0 0 12px; color: var(--gold); font: 700 10px var(--pixel); letter-spacing: 2px; }
-.game-logo { margin: 0; color: #f5edd9; font: 900 clamp(72px, 12vw, 142px)/.94 var(--display); letter-spacing: 0.04em; -webkit-text-stroke: 2px #9d2637; text-shadow: 5px 5px 0 #7b1d2b, 9px 10px 0 #07140f, 0 0 25px #ffe6b477; }
+.game-logo { margin: 0; color: #f5edd9; font: 900 clamp(72px, 12vw, 142px)/1.06 var(--display); letter-spacing: 0.04em; -webkit-text-stroke: 2px #9d2637; text-shadow: 5px 5px 0 #7b1d2b, 9px 10px 0 #07140f, 0 0 25px #ffe6b477; }
 .game-subtitle { margin: 14px 0 0; color: var(--gold-bright); font: 900 clamp(18px, 3vw, 28px) var(--display); letter-spacing: 0.22em; }
 .game-subtitle span { color: #f17a70; }
 .pixel-rule { margin: 22px auto 12px; width: min(80%, 300px); height: 2px; background: var(--gold); position: relative; }
@@ -1196,5 +1197,101 @@ body.is-arcade { padding: 0; overflow: hidden; }
   .is-arcade #game-canvas { width: min(100%, calc(133.333vh - 167px), 800px); }
   @supports (width: 1cqh) {
     .is-arcade #game-canvas { width: min(100cqw, 133.333cqh, 800px); }
+  }
+}
+
+/* Live 3D arcade home screen polish (pure CSS + zero external assets). */
+.home-screen {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  perspective: 1100px;
+}
+.title-lockup .eyebrow {
+  margin-bottom: 20px;
+  text-shadow: 0 2px 6px rgba(3, 12, 9, 0.72);
+}
+.title-lockup .tagline {
+  font: 600 clamp(18px, 2.3vw, 24px)/1.35 var(--script);
+  letter-spacing: 0.02em;
+  color: #f5edd9;
+  text-shadow: 0 2px 6px rgba(3, 12, 9, 0.72);
+}
+.cabinet-bottomline span:nth-child(2) {
+  font: 600 13px/1 var(--script);
+  letter-spacing: 0.02em;
+  color: var(--gold);
+  text-transform: none;
+}
+@keyframes logo-glow {
+  0%, 100% { filter: drop-shadow(0 0 10px rgba(255, 228, 162, 0.22)); }
+  50% { filter: drop-shadow(0 0 22px rgba(255, 228, 162, 0.45)); }
+}
+@keyframes bulb-chase {
+  0%, 100% { opacity: 0.48; transform: scale(0.9); }
+  45% { opacity: 1; transform: scale(1.25); }
+}
+@keyframes cta-pulse {
+  0%, 100% { box-shadow: 0 4px 0 #4d0d17, 0 0 0 rgba(217, 182, 117, 0); }
+  50% { box-shadow: 0 4px 0 #4d0d17, 0 0 18px rgba(255, 228, 162, 0.34); }
+}
+.cabinet-lights i {
+  animation: bulb-chase 2.4s ease-in-out infinite;
+}
+.cabinet-lights i:nth-child(2) { animation-delay: 0.35s; }
+.cabinet-lights i:nth-child(3) { animation-delay: 0.7s; }
+.cabinet-lights i:nth-child(4) { animation-delay: 1.05s; }
+.cabinet-lights i:nth-child(5) { animation-delay: 1.4s; }
+.game-logo {
+  animation: logo-glow 4s ease-in-out infinite;
+}
+.menu-button-primary {
+  box-shadow: 0 4px 0 #4d0d17;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+  animation: cta-pulse 3s ease-in-out infinite;
+}
+.menu-button-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #4d0d17, 0 0 22px rgba(255, 228, 162, 0.42);
+}
+.menu-button-primary:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #4d0d17;
+}
+#home-art {
+  box-shadow: 0 12px 26px rgba(2, 10, 7, 0.55);
+}
+@media (hover: hover) and (pointer: fine) {
+  .title-lockup,
+  .main-menu {
+    transform-style: preserve-3d;
+    transition: transform 0.18s ease-out;
+    will-change: transform;
+  }
+  .title-lockup {
+    transform: rotateX(var(--tilt-y)) rotateY(var(--tilt-x));
+  }
+  .main-menu {
+    transform: rotateX(var(--tilt-y)) rotateY(var(--tilt-x)) translateZ(18px);
+  }
+  .game-logo {
+    transform: translateZ(26px);
+  }
+  #home-art {
+    transform: translateZ(16px);
+    transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-lockup,
+  .main-menu,
+  .game-logo,
+  #home-art {
+    transform: none !important;
+    transition: none !important;
+  }
+  .cabinet-lights i,
+  .game-logo,
+  .menu-button-primary {
+    animation: none !important;
   }
 }

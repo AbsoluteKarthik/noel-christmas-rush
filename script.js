@@ -4851,76 +4851,336 @@
   "use strict";
   const byId = (id) => document.getElementById(id);
 
-  function drawHomeArtwork() {
-    const canvas = byId("home-art");
-    if (!canvas) return;
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    context.save();
-    context.scale(4, 4);
-    const rect = (x, y, w, h, color) => {
-      context.fillStyle = color;
-      context.fillRect(x, y, w, h);
-    };
-    const polygon = (points, color) => {
-      context.fillStyle = color;
-      context.beginPath();
-      points.forEach(([x, y], i) => i === 0 ? context.moveTo(x, y) : context.lineTo(x, y));
-      context.closePath();
-      context.fill();
-    };
-    rect(0, 0, 160, 75, "#0d2435");
-    rect(0, 27, 160, 25, "#193d45");
-    for (let i = 0; i < 38; i++) {
-      const x = (i * 47 + 7) % 160;
-      const y = (i * 19 + 3) % 39;
-      rect(x, y, 1, 1, i % 3 ? "#a8d2cb" : "#ffe4a2");
+  const HOME_WORLD_PALETTES = {
+    "silent-village": {
+      skyTop: "#0d2435", skyMid: "#193d45", starAlt: "#a8d2cb",
+      mtnBack: "#335c60", mtnSnow: "#bfd7d3", hill: "#a9c6bf", ground: "#e3e9d8",
+      houseA: "#9d3947", houseB: "#254e43", roof: "#172f34", aurora: null
+    },
+    "midnight-sky": {
+      skyTop: "#071329", skyMid: "#152a50", starAlt: "#c5d9f5",
+      mtnBack: "#1b3356", mtnSnow: "#9eb8d6", hill: "#7b9bb8", ground: "#cddde6",
+      houseA: "#7b2d47", houseB: "#1e3a5c", roof: "#0e1d36", aurora: null
+    },
+    "aurora-peaks": {
+      skyTop: "#071a26", skyMid: "#103b43", starAlt: "#98f0cf",
+      mtnBack: "#1f4d50", mtnSnow: "#cdebe3", hill: "#9bc4bd", ground: "#e1f0eb",
+      houseA: "#9e3b43", houseB: "#1c544b", roof: "#122e30", aurora: ["#4be3a8", "#7cf0d2"]
     }
-    rect(109, 9, 27, 27, "#254951");
-    rect(112, 6, 21, 33, "#254951");
-    rect(115, 11, 15, 23, "#f5edd9");
-    rect(111, 15, 23, 15, "#f5edd9");
-    rect(112, 13, 3, 17, "#d9b675");
-    polygon([[0,49],[27,19],[51,41],[80,15],[110,45],[143,21],[160,43],[160,75],[0,75]], "#335c60");
-    polygon([[16,31],[27,19],[39,30],[29,27],[24,31],[24,27]], "#bfd7d3");
-    polygon([[64,30],[80,15],[94,29],[82,25],[77,29],[75,25]], "#bfd7d3");
-    polygon([[132,32],[143,21],[155,34],[143,29]], "#bfd7d3");
-    polygon([[0,52],[24,46],[57,52],[104,44],[160,52],[160,75],[0,75]], "#a9c6bf");
-    rect(0, 65, 160, 10, "#e3e9d8");
-    const house = (x, y, color) => {
+  };
+
+  function createHomeDioramaController() {
+    const canvas = byId("home-art");
+    const homeScreen = byId("home-screen");
+    if (!canvas || !homeScreen) return null;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    const motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const finePointer = window.matchMedia ? window.matchMedia("(hover: hover) and (pointer: fine)") : null;
+    const stars = Array.from({ length: 38 }, (_, i) => ({
+      x: (i * 47 + 7) % 160,
+      y: (i * 19 + 3) % 36,
+      phase: i * 1.37,
+      gold: i % 3 === 0
+    }));
+    const snow = Array.from({ length: 28 }, (_, i) => ({
+      x: (i * 37 + 11) % 160,
+      y: (i * 23 + 5) % 75,
+      vx: i % 3 === 0 ? -9 : -5,
+      vy: i % 3 === 0 ? 15 : 8,
+      size: i % 5 === 0 ? 2 : 1,
+      bright: i % 3 === 0
+    }));
+    const trail = Array.from({ length: 16 }, (_, i) => ({
+      x: 50 - i * 2.5,
+      y: 41 + Math.sin(i * 0.7) * 2,
+      life: (i % 8) / 8
+    }));
+    const smoke = Array.from({ length: 6 }, (_, i) => ({
+      x: 0, y: 0, age: i / 6
+    }));
+
+    let rafId = 0;
+    let lastTime = 0;
+    let elapsed = 0;
+    let pointerX = 0;
+    let pointerY = 0;
+
+    const getPalette = () => {
+      const checked = document.querySelector('input[name="selected-world"]:checked');
+      return HOME_WORLD_PALETTES[checked ? checked.value : "silent-village"] || HOME_WORLD_PALETTES["silent-village"];
+    };
+
+    const rect = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), w, h);
+    };
+
+    const poly = (points, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    function drawMountainLayer(offset, pal) {
+      for (let tile = 0; tile < 2; tile++) {
+        const ox = tile * 160 - (offset % 160);
+        poly([[ox,49],[ox+27,19],[ox+51,41],[ox+80,15],[ox+110,45],[ox+143,21],[ox+160,43],[ox+160,75],[ox,75]], pal.mtnBack);
+        poly([[ox+16,31],[ox+27,19],[ox+39,30],[ox+29,27],[ox+24,31],[ox+24,27]], pal.mtnSnow);
+        poly([[ox+64,30],[ox+80,15],[ox+94,29],[ox+82,25],[ox+77,29],[ox+75,25]], pal.mtnSnow);
+        poly([[ox+132,32],[ox+143,21],[ox+155,34],[ox+143,29]], pal.mtnSnow);
+      }
+    }
+
+    function drawHillLayer(offset, pal) {
+      for (let tile = 0; tile < 2; tile++) {
+        const ox = tile * 160 - (offset % 160);
+        poly([[ox,52],[ox+24,46],[ox+57,52],[ox+104,44],[ox+160,52],[ox+160,75],[ox,75]], pal.hill);
+      }
+    }
+
+    function drawHouse(x, y, color, pal, time, idx) {
       rect(x, y, 17, 13, color);
-      polygon([[x-2,y],[x+8,y-10],[x+19,y]], "#172f34");
-      polygon([[x-2,y-1],[x+8,y-11],[x+19,y-1],[x+15,y-1],[x+8,y-8],[x+2,y-1]], "#e3e9d8");
-      rect(x+3,y+3,4,5,"#ffe4a2");
-      rect(x+11,y+3,3,5,"#ffe4a2");
-      rect(x+8,y+7,3,6,"#193a34");
-    };
-    house(12,54,"#9d3947"); house(130,53,"#254e43");
-    const tree = (x,y) => {
-      rect(x-1,y-4,3,5,"#65473c");
-      polygon([[x,y-27],[x+10,y-8],[x+6,y-8],[x+12,y-1],[x-12,y-1],[x-6,y-8],[x-10,y-8]],"#143b35");
-      rect(x-4,y-12,4,1,"#e3e9d8"); rect(x+2,y-7,4,1,"#e3e9d8");
-      rect(x-3,y-6,1,1,"#ffe4a2");
-    };
-    tree(6,69); tree(44,66); tree(151,70);
-    // The campaign hero: a flying gift-loaded sleigh and its golden trail.
-    rect(43,40,15,1,"#d9b675"); rect(36,43,14,1,"#d9b675"); rect(64,38,8,1,"#f5edd9");
-    rect(56,45,51,3,"#0e292b");
-    rect(52,42,54,3,"#d9b675"); rect(51,39,3,5,"#d9b675");
-    rect(67,39,3,4,"#d9b675"); rect(95,39,3,4,"#d9b675");
-    polygon([[54,28],[69,28],[72,34],[100,34],[105,25],[109,25],[106,39],[58,39]],"#a52235");
-    rect(57,35,47,2,"#d9b675");
-    rect(58,23,13,10,"#2d705a"); rect(63,23,2,10,"#f5edd9"); rect(58,27,13,2,"#f5edd9");
-    rect(73,27,10,7,"#f5edd9"); rect(77,27,2,7,"#a52235");
-    rect(85,22,11,12,"#a52235"); rect(86,17,9,6,"#f5cfa8");
-    rect(85,15,11,3,"#a52235"); rect(84,13,6,2,"#a52235"); rect(82,13,3,3,"#f5edd9");
-    rect(86,21,10,3,"#f5edd9"); rect(86,30,10,2,"#f5edd9");
-    rect(94,19,1,1,"#0d2435");
-    context.restore();
+      rect(x + 12, y - 8, 3, 7, pal.roof);
+      poly([[x-2,y],[x+8,y-10],[x+19,y]], pal.roof);
+      poly([[x-2,y-1],[x+8,y-11],[x+19,y-1],[x+15,y-1],[x+8,y-8],[x+2,y-1]], pal.ground);
+      const glow = (Math.sin(time * 3.1 + idx * 2.2) > -0.65) ? "#ffe4a2" : "#e3ae59";
+      rect(x + 3, y + 3, 4, 5, glow);
+      rect(x + 11, y + 3, 3, 5, glow);
+      rect(x + 8, y + 7, 3, 6, "#193a34");
+      if (idx === 0) {
+        smoke.forEach((p, sIdx) => {
+          const sx = x + 12 - p.age * 14 + Math.sin(time * 1.8 + sIdx) * 1.2;
+          const sy = y - 10 - p.age * 11;
+          if (sx > -4 && sx < 162) {
+            ctx.globalAlpha = Math.max(0, 0.55 * (1 - p.age));
+            rect(sx, sy, p.age > 0.5 ? 2 : 1, p.age > 0.5 ? 2 : 1, pal.ground);
+            ctx.globalAlpha = 1;
+          }
+        });
+      }
+    }
+
+    function drawTree(x, y, pal, time, idx) {
+      rect(x - 1, y - 4, 3, 5, "#65473c");
+      poly([[x,y-27],[x+10,y-8],[x+6,y-8],[x+12,y-1],[x-12,y-1],[x-6,y-8],[x-10,y-8]], "#143b35");
+      rect(x - 4, y - 12, 4, 1, pal.ground);
+      rect(x + 2, y - 7, 4, 1, pal.ground);
+      rect(x - 3, y - 6, 1, 1, Math.sin(time * 4 + idx) > 0 ? "#ffe4a2" : "#d9474f");
+      rect(x + 3, y - 15, 1, 1, Math.sin(time * 3.5 + idx + 1) > 0 ? "#d9474f" : "#ffe4a2");
+    }
+
+    function drawSleigh(time, bobY, pitch) {
+      ctx.save();
+      ctx.translate(78 + pointerX * 3.5, 31 + bobY + pointerY * 1.8);
+      ctx.rotate(pitch);
+      ctx.translate(-78, -31);
+      // Runner shadow & gold frame
+      rect(56, 45, 51, 3, "#0e292b");
+      rect(52, 42, 54, 3, "#d9b675");
+      rect(51, 39, 3, 5, "#d9b675");
+      rect(67, 39, 3, 4, "#d9b675");
+      rect(95, 39, 3, 4, "#d9b675");
+      // Sleigh body
+      poly([[54,28],[69,28],[72,34],[100,34],[105,25],[109,25],[106,39],[58,39]], "#a52235");
+      rect(57, 35, 47, 2, "#d9b675");
+      // Gift boxes
+      rect(58, 23, 13, 10, "#2d705a");
+      rect(63, 23, 2, 10, "#f5edd9");
+      rect(58, 27, 13, 2, "#f5edd9");
+      rect(73, 27, 10, 7, "#f5edd9");
+      rect(77, 27, 2, 7, "#a52235");
+      // Santa & fluttering hat pom-pom
+      rect(85, 22, 11, 12, "#a52235");
+      rect(86, 17, 9, 6, "#f5cfa8");
+      rect(85, 15, 11, 3, "#a52235");
+      rect(84, 13, 6, 2, "#a52235");
+      const pomLift = Math.round(Math.sin(time * 8) * 1);
+      rect(81, 13 + pomLift, 3, 3, "#f5edd9");
+      rect(86, 21, 10, 3, "#f5edd9");
+      rect(86, 30, 10, 2, "#f5edd9");
+      rect(94, 19, 1, 1, "#0d2435");
+      ctx.restore();
+    }
+
+    function drawFrame(time, dt) {
+      const pal = getPalette();
+      const reduce = Boolean(motionQuery && motionQuery.matches);
+      ctx.save();
+      ctx.scale(4, 4);
+
+      // Sky gradient bands
+      rect(0, 0, 160, 75, pal.skyTop);
+      rect(0, 27, 160, 25, pal.skyMid);
+
+      // Aurora ribbon for Aurora Peaks
+      if (pal.aurora) {
+        for (let ax = 0; ax < 160; ax += 4) {
+          const wave = Math.sin(ax * 0.08 + time * 1.4) * 3;
+          ctx.globalAlpha = 0.28 + 0.14 * Math.sin(ax * 0.05 - time);
+          rect(ax, 10 + wave, 4, 8, pal.aurora[0]);
+          ctx.globalAlpha = 0.18;
+          rect(ax, 16 + wave, 4, 5, pal.aurora[1]);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Twinkling stars
+      stars.forEach((s) => {
+        const alpha = reduce ? 0.85 : 0.35 + 0.65 * Math.abs(Math.sin(time * 1.6 + s.phase));
+        ctx.globalAlpha = alpha;
+        rect(s.x - pointerX * 0.8, s.y - pointerY * 0.5, 1, 1, s.gold ? "#ffe4a2" : pal.starAlt);
+      });
+      ctx.globalAlpha = 1;
+
+      // Breathing full moon
+      const halo = reduce ? 0 : Math.round(Math.sin(time * 1.2) * 1);
+      const mx = 115 - pointerX * 1.2;
+      const my = 11 - pointerY * 0.8;
+      rect(mx - 6 - halo, my - 2 - halo, 27 + halo * 2, 27 + halo * 2, "#254951");
+      rect(mx - 3, my - 5, 21, 33, "#254951");
+      rect(mx, my, 15, 23, "#f5edd9");
+      rect(mx - 4, my + 4, 23, 15, "#f5edd9");
+      rect(mx - 3, my + 2, 3, 17, "#d9b675");
+
+      // Parallax background layers
+      const mtnOff = reduce ? 0 : time * 4;
+      const hillOff = reduce ? 0 : time * 11;
+      const fgOff = reduce ? 0 : time * 24;
+      drawMountainLayer(mtnOff + pointerX * 2, pal);
+      drawHillLayer(hillOff + pointerX * 3.5, pal);
+      rect(0, 65, 160, 10, pal.ground);
+
+      // Update chimney smoke & trail particles
+      const bobY = reduce ? 0 : Math.sin(time * 2.3) * 2.2;
+      const pitch = reduce ? 0 : Math.cos(time * 2.3) * 0.045;
+      if (!reduce && dt > 0) {
+        smoke.forEach((p) => {
+          p.age = (p.age + dt * 0.45) % 1;
+        });
+        trail.forEach((p) => {
+          p.life -= dt * 1.45;
+          p.x -= dt * 36;
+          if (p.life <= 0 || p.x < 10) {
+            p.x = 51 + Math.random() * 8;
+            p.y = 40 + bobY + (Math.random() - 0.5) * 4;
+            p.life = 0.7 + Math.random() * 0.3;
+          }
+        });
+      }
+
+      // Scrolling village houses & trees
+      const props = [
+        { type: "tree", base: 6 },
+        { type: "house", base: 18, color: pal.houseA, idx: 0 },
+        { type: "tree", base: 54 },
+        { type: "tree", base: 92 },
+        { type: "house", base: 118, color: pal.houseB, idx: 1 },
+        { type: "tree", base: 151 }
+      ];
+      props.forEach((prop) => {
+        const px = ((prop.base - fgOff) % 176 + 176) % 176 - 12;
+        if (prop.type === "house") {
+          drawHouse(px, 54, prop.color, pal, time, prop.idx);
+        } else {
+          drawTree(px, 68, pal, time, prop.base);
+        }
+      });
+
+      // Golden stardust trail behind sleigh runners
+      if (reduce) {
+        rect(43, 40, 15, 1, "#d9b675");
+        rect(36, 43, 14, 1, "#d9b675");
+        rect(64, 38, 8, 1, "#f5edd9");
+      } else {
+        trail.forEach((p, i) => {
+          ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+          rect(p.x, p.y, p.life > 0.55 ? 2 : 1, 1, i % 3 === 0 ? "#f5edd9" : "#d9b675");
+        });
+        ctx.globalAlpha = 1;
+      }
+
+      // Santa & sleigh hero
+      drawSleigh(time, bobY, pitch);
+
+      // Falling foreground snow
+      snow.forEach((f) => {
+        if (!reduce && dt > 0) {
+          f.x = (f.x + f.vx * dt + 160) % 160;
+          f.y = (f.y + f.vy * dt + 75) % 75;
+        }
+        ctx.globalAlpha = f.bright ? 0.9 : 0.45;
+        rect(f.x, f.y, f.size, f.size, f.bright ? "#f5edd9" : pal.starAlt);
+      });
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+
+    function stop() {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastTime = 0;
+    }
+
+    function canAnimate() {
+      return !homeScreen.hidden && !document.hidden && !(motionQuery && motionQuery.matches);
+    }
+
+    function tick(now) {
+      rafId = 0;
+      if (!canAnimate()) return;
+      const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+      lastTime = now;
+      elapsed += dt;
+      drawFrame(elapsed, dt);
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    function sync() {
+      drawFrame(elapsed, 0);
+      if (canAnimate()) {
+        if (!rafId) rafId = window.requestAnimationFrame(tick);
+      } else {
+        stop();
+      }
+    }
+
+    // Subtle 3D CSS tilt for desktop fine pointers only
+    if (finePointer && finePointer.matches) {
+      homeScreen.addEventListener("pointermove", (e) => {
+        if (motionQuery && motionQuery.matches) return;
+        const r = homeScreen.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const nx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+        const ny = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+        pointerX = nx;
+        pointerY = ny;
+        homeScreen.style.setProperty("--tilt-x", (nx * 3.2).toFixed(2) + "deg");
+        homeScreen.style.setProperty("--tilt-y", (-ny * 2.4).toFixed(2) + "deg");
+      });
+      homeScreen.addEventListener("pointerleave", () => {
+        pointerX = 0;
+        pointerY = 0;
+        homeScreen.style.setProperty("--tilt-x", "0deg");
+        homeScreen.style.setProperty("--tilt-y", "0deg");
+      });
+    }
+
+    const observer = typeof MutationObserver === "function" ? new MutationObserver(sync) : null;
+    if (observer) observer.observe(homeScreen, { attributes: true, attributeFilter: ["hidden"] });
+    document.addEventListener("visibilitychange", sync);
+    if (motionQuery && motionQuery.addEventListener) motionQuery.addEventListener("change", sync);
+    return { sync };
   }
 
   function init() {
-    drawHomeArtwork();
+    const diorama = createHomeDioramaController();
+    if (diorama) diorama.sync();
     const settings = document.querySelector(".run-settings");
     const summary = byId("selection-summary");
     const names = {
@@ -4934,6 +5194,7 @@
         return radio ? names[radio.value] : "";
       });
       if (summary) summary.textContent = selected.filter(Boolean).join(" · ");
+      if (diorama) diorama.sync();
     }
     if (settings) settings.addEventListener("change", updateSelection);
     updateSelection();
