@@ -410,7 +410,27 @@
     return "run-" + Date.now() + "-" + state.run.counter + "-" + rand;
   }
 
+  function syncExternalBestScore() {
+    // Respect higher personal best written into #best-score-value by Karthik's persistence module
+    const el = dom["best-score-value"];
+    if (!el) return;
+    const rawText = String(el.textContent || "").replace(/[^\d]/g, "");
+    const domBest = parseInt(rawText, 10);
+    if (Number.isFinite(domBest) && domBest > state.run.bestScore) {
+      state.run.bestScore = domBest;
+    }
+  }
+
+  function handleBestScoreSync(event) {
+    const incoming = Number(event && event.detail && event.detail.bestScore);
+    if (Number.isFinite(incoming) && incoming > state.run.bestScore) {
+      state.run.bestScore = Math.floor(incoming);
+      updateHud();
+    }
+  }
+
   function updateHud() {
+    syncExternalBestScore();
     if (dom["score-value"]) dom["score-value"].textContent = formatScore(state.run.score);
     if (dom["best-score-value"]) dom["best-score-value"].textContent = formatScore(state.run.bestScore);
     if (dom["combo-value"]) dom["combo-value"].textContent = "×" + state.run.combo;
@@ -1960,6 +1980,7 @@
       }
     }
 
+    document.addEventListener("noel:bestscore", handleBestScoreSync);
     document.addEventListener("keydown", handleKeyDown);
     document.addEventListener("keyup", handleKeyUp);
     document.addEventListener("visibilitychange", handleVisibilityChange);
