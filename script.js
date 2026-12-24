@@ -296,6 +296,7 @@
 
   const SCREEN_IDS = Object.freeze([
     "home-screen",
+    "challenge-lobby-screen",
     "local-duel-lobby",
     "duel-results-screen",
     "game-screen",
@@ -312,6 +313,15 @@
     "pause-overlay",
     "play-button",
     "local-duel-button",
+    "challenge-duel-button",
+    "challenge-world-select",
+    "challenge-generated-code",
+    "challenge-generate-button",
+    "challenge-copy-button",
+    "challenge-entry-code",
+    "challenge-start-button",
+    "challenge-lobby-back-button",
+    "challenge-status",
     "duel-start-button",
     "duel-lobby-back-button",
     "duel-next-button",
@@ -3941,6 +3951,196 @@
     if (copyButton) copyButton.addEventListener("click", copyPostcard);
     document.addEventListener("noel:runstart", onRunStart);
     document.addEventListener("noel:gameover", onGameOver);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+  } else {
+    init();
+  }
+})();
+
+
+/*
+ * C05 — Offline Challenge Duel lobby and shareable challenge-code controller.
+ * The engine remains the only owner of gameplay, seeded RNG and animation.
+ */
+(() => {
+  "use strict";
+
+  const RULESET_VERSION = 1;
+  const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const WORLD_CODES = Object.freeze({
+    "silent-village": "SV",
+    "midnight-sky": "MS",
+    "aurora-peaks": "AP",
+  });
+  const CODE_WORLDS = Object.freeze({
+    SV: "silent-village",
+    MS: "midnight-sky",
+    AP: "aurora-peaks",
+  });
+
+  const byId = (id) => document.getElementById(id);
+
+  function setStatus(message) {
+    const status = byId("challenge-status");
+    if (status) status.textContent = message;
+  }
+
+  function randomSeedCode() {
+    const bytes = new Uint8Array(8);
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    return Array.from(bytes, (byte) => ALPHABET[byte % ALPHABET.length]).join("");
+  }
+
+  function formatCode(worldId, seedCode) {
+    const worldCode = WORLD_CODES[worldId];
+    if (!worldCode || typeof seedCode !== "string" || seedCode.length !== 8) return "";
+    return "NL-" + String(RULESET_VERSION).padStart(2, "0") + "-" + worldCode + "-" + seedCode;
+  }
+
+  function parseCode(raw) {
+    const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+    const match = code.match(/^NL-(\d{2})-(SV|MS|AP)-([A-HJ-NP-Z2-9]{8})$/);
+    if (!match) {
+      return { ok: false, message: "INVALID CODE. EXPECT NL-01-SV-7KX92ABC." };
+    }
+    const version = Number(match[1]);
+    if (version !== RULESET_VERSION) {
+      return { ok: false, message: "UNSUPPORTED RULESET VERSION. THIS GAME SUPPORTS NL-01." };
+    }
+    const worldId = CODE_WORLDS[match[2]];
+    if (!worldId) return { ok: false, message: "UNKNOWN CHALLENGE WORLD." };
+    return {
+      ok: true,
+      code: formatCode(worldId, match[3]),
+      rulesetVersion: version,
+      worldId,
+      seedCode: match[3],
+    };
+  }
+
+  function configureAndStart(parsed) {
+    const engine = window.NOEL_ENGINE;
+    if (!parsed || !parsed.ok || !engine || typeof engine.startGame !== "function") {
+      setStatus("CHALLENGE COULD NOT START. RETURN TO THE MENU AND TRY AGAIN.");
+      return;
+    }
+
+    document.dispatchEvent(new CustomEvent("noel:challengeclear"));
+    document.dispatchEvent(new CustomEvent("noel:challengeconfigure", {
+      detail: Object.freeze({
+        rulesetVersion: parsed.rulesetVersion,
+        worldId: parsed.worldId,
+        seedCode: parsed.seedCode,
+      }),
+    }));
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.noelRunMode = "arcade";
+    }
+    engine.startGame();
+  }
+
+  function openLobby() {
+    document.dispatchEvent(new CustomEvent("noel:challengeclear"));
+    const world = byId("challenge-world-select");
+    const selected = document.querySelector('input[name="selected-world"]:checked');
+    if (world && selected && WORLD_CODES[selected.value]) world.value = selected.value;
+    const generated = byId("challenge-generated-code");
+    const entry = byId("challenge-entry-code");
+    if (generated) generated.value = "NL-01-SV-XXXXXXXX";
+    if (entry) entry.value = "";
+    setStatus("Generate a code or enter one shared by another player.");
+    const engine = window.NOEL_ENGINE;
+    if (engine && typeof engine.showScreen === "function") engine.showScreen("challenge-lobby-screen");
+  }
+
+  function generateCode() {
+    const world = byId("challenge-world-select");
+    const worldId = world && WORLD_CODES[world.value] ? world.value : "silent-village";
+    const code = formatCode(worldId, randomSeedCode());
+    const generated = byId("challenge-generated-code");
+    const entry = byId("challenge-entry-code");
+    if (generated) generated.value = code;
+    if (entry) entry.value = code;
+    setStatus("CODE GENERATED. SHARE IT WITH PLAYER 2. BOTH PLAYERS MUST USE THIS EXACT CODE.");
+  }
+
+  async function copyCode() {
+    const generated = byId("challenge-generated-code");
+    const code = generated ? generated.value : "";
+    if (!parseCode(code).ok || code.endsWith("XXXXXXXX")) {
+      setStatus("GENERATE A CHALLENGE CODE FIRST.");
+      return;
+    }
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(code);
+      setStatus("CHALLENGE CODE COPIED. SEND IT TO PLAYER 2.");
+    } catch (_) {
+      if (generated) {
+        generated.focus();
+        generated.select();
+      }
+      setStatus("AUTO-COPY UNAVAILABLE. THE CODE IS SELECTED — COPY IT MANUALLY.");
+    }
+  }
+
+  function startEnteredChallenge() {
+    const input = byId("challenge-entry-code");
+    const parsed = parseCode(input ? input.value : "");
+    if (!parsed.ok) {
+      setStatus(parsed.message);
+      if (input) {
+        input.setCustomValidity(parsed.message);
+        input.reportValidity();
+        input.focus();
+      }
+      return;
+    }
+    if (input) input.setCustomValidity("");
+    configureAndStart(parsed);
+  }
+
+  function clearChallenge() {
+    document.dispatchEvent(new CustomEvent("noel:challengeclear"));
+  }
+
+  function init() {
+    const openButton = byId("challenge-duel-button");
+    const generateButton = byId("challenge-generate-button");
+    const copyButton = byId("challenge-copy-button");
+    const startButton = byId("challenge-start-button");
+    const backButton = byId("challenge-lobby-back-button");
+    const entry = byId("challenge-entry-code");
+    const homeButton = byId("home-button");
+    const brand = document.querySelector(".brand-mark");
+
+    if (openButton) openButton.addEventListener("click", openLobby);
+    if (generateButton) generateButton.addEventListener("click", generateCode);
+    if (copyButton) copyButton.addEventListener("click", copyCode);
+    if (startButton) startButton.addEventListener("click", startEnteredChallenge);
+    if (entry) entry.addEventListener("input", () => entry.setCustomValidity(""));
+    if (backButton) backButton.addEventListener("click", () => {
+      clearChallenge();
+      const engine = window.NOEL_ENGINE;
+      if (engine && typeof engine.showScreen === "function") engine.showScreen("home-screen");
+    });
+    if (homeButton) homeButton.addEventListener("click", clearChallenge);
+    if (brand) brand.addEventListener("click", clearChallenge);
+
+    document.addEventListener("noel:runabandon", (event) => {
+      if (event && event.detail && event.detail.mode === "challenge-duel") clearChallenge();
+    });
   }
 
   if (document.readyState === "loading") {
