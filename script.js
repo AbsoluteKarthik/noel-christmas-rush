@@ -4488,6 +4488,25 @@
         list.appendChild(item);
       }
     }
+
+    if (entry.opponentBest) {
+      const comparison = compareResults(entry.best, entry.opponentBest);
+      const winner = comparison > 0
+        ? "YOU WIN — YOUR BEST RESULT IS HIGHER."
+        : comparison < 0
+          ? "OPPONENT WINS — THEIR SHARED RESULT IS HIGHER."
+          : "IT'S A TIE — BOTH RESULTS MATCH.";
+      showComparison(
+        "LAST SAVED COMPARISON\n" + winner + "\n" +
+        "YOU: " + formatTime(entry.best.ticks) + " · " +
+        entry.best.distance + "m · " + entry.best.score + " points\n" +
+        "OPPONENT: " + formatTime(entry.opponentBest.ticks) + " · " +
+        entry.opponentBest.distance + "m · " + entry.opponentBest.score + " points\n" +
+        "Shared result codes are not independently verified."
+      );
+    } else {
+      showComparison("Enter the other player's result code to compare.");
+    }
   }
 
   function showComparison(message) {
@@ -4513,6 +4532,7 @@
       return;
     }
     const saved = saveOpponentResult(currentEntry, parsed);
+    currentEntry.opponentBest = parsed.result;
     const comparison = compareResults(currentEntry.best, parsed.result);
     let winner = comparison > 0
       ? "YOU WIN — YOUR BEST RESULT IS HIGHER."
