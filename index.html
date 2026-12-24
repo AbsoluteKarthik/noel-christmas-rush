@@ -53,24 +53,7 @@
         <p class="tagline">CHASE THE MAGIC. BEAT YOUR BEST.</p>
       </div>
 
-      <fieldset class="arcade-mode-picker" aria-describedby="arcade-mode-help">
-        <legend>SELECT ARCADE MODE</legend>
-        <label class="arcade-mode-option">
-          <input type="radio" name="selected-mode" value="classic-rush" checked>
-          <span class="arcade-mode-card">
-            <strong>CLASSIC RUSH</strong>
-            <small>Endless run · Three lives · Original scoring</small>
-          </span>
-        </label>
-        <label class="arcade-mode-option">
-          <input type="radio" name="selected-mode" value="time-attack">
-          <span class="arcade-mode-card">
-            <strong>TIME ATTACK</strong>
-            <small>60 seconds · Beat the clock · Same scoring rules</small>
-          </span>
-        </label>
-        <p id="arcade-mode-help" class="arcade-mode-help">Choose a mode before starting. Your selection is locked for the run.</p>
-      </fieldset>
+
 
       <nav class="main-menu" aria-label="Main menu">
         <button id="play-button" class="menu-button menu-button-primary" type="button">
@@ -89,6 +72,25 @@
           <span class="menu-cursor" aria-hidden="true">▶</span><span>LOCAL DUEL · 2 PLAYERS</span><kbd>05</kbd>
         </button>
       </nav>
+
+      <fieldset class="arcade-mode-picker" aria-describedby="arcade-mode-help">
+        <legend>SELECT ARCADE MODE</legend>
+        <label class="arcade-mode-option">
+          <input type="radio" name="selected-mode" value="classic-rush" checked>
+          <span class="arcade-mode-card">
+            <strong>CLASSIC RUSH</strong>
+            <small>Endless run · Three lives · Original scoring</small>
+          </span>
+        </label>
+        <label class="arcade-mode-option">
+          <input type="radio" name="selected-mode" value="time-attack">
+          <span class="arcade-mode-card">
+            <strong>TIME ATTACK</strong>
+            <small>60 seconds · Beat the clock · Same scoring rules</small>
+          </span>
+        </label>
+        <p id="arcade-mode-help" class="arcade-mode-help">Choose a mode before starting. Your selection is locked for the run.</p>
+      </fieldset>
 
       <section class="world-picker" aria-labelledby="world-picker-title">
         <div class="world-picker-heading">
