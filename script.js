@@ -3937,72 +3937,233 @@
 
     const width = canvas.width;
     const height = canvas.height;
-    const world = WORLD_NAMES[run.worldId];
-    const vehicle = VEHICLE_NAMES[run.vehicleId];
-    const mode = MODE_NAMES[run.gameMode];
+    const world = WORLD_NAMES[run.worldId] || "SILENT VILLAGE";
+    const vehicle = VEHICLE_NAMES[run.vehicleId] || "SANTA'S SLEIGH";
+    const mode = MODE_NAMES[run.gameMode] || "CLASSIC RUSH";
+    const score = Number.isFinite(Number(run.score)) ? Math.max(0, Math.floor(Number(run.score))) : 0;
+    const distance = Number.isFinite(Number(run.distance)) ? Math.max(0, Math.floor(Number(run.distance))) : 0;
+    const candies = Number.isFinite(Number(run.candies)) ? Math.max(0, Math.floor(Number(run.candies))) : 0;
+    const bestCombo = Number.isFinite(Number(run.bestCombo)) ? Math.max(1, Math.floor(Number(run.bestCombo))) : 1;
 
+    // 1. Rich midnight-to-evergreen backdrop with warm right-side tree aura
     const gradient = ctx.createLinearGradient(0, 0, width, height);
-    gradient.addColorStop(0, "#081b25");
-    gradient.addColorStop(0.55, "#123a2d");
-    gradient.addColorStop(1, "#071710");
+    gradient.addColorStop(0, "#091826");
+    gradient.addColorStop(0.52, "#102b25");
+    gradient.addColorStop(1, "#071610");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
 
-    ctx.strokeStyle = "#d9b675";
-    ctx.lineWidth = 8;
-    ctx.strokeRect(20, 20, width - 40, height - 40);
-    ctx.strokeStyle = "rgba(245,237,217,0.45)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(34, 34, width - 68, height - 68);
+    const treeAura = ctx.createRadialGradient(755, 310, 20, 755, 310, 240);
+    treeAura.addColorStop(0, "rgba(255, 228, 162, 0.16)");
+    treeAura.addColorStop(0.55, "rgba(63, 150, 106, 0.12)");
+    treeAura.addColorStop(1, "rgba(7, 22, 16, 0)");
+    ctx.fillStyle = treeAura;
+    ctx.fillRect(0, 0, width, height);
 
-    for (let i = 0; i < 34; i += 1) {
-      const x = 54 + ((i * 137) % 850);
-      const y = 52 + ((i * 83) % 480);
-      const size = i % 4 === 0 ? 5 : 3;
-      ctx.fillStyle = i % 3 === 0 ? "#d9b675" : "#f5edd9";
-      ctx.globalAlpha = 0.55 + (i % 4) * 0.1;
-      ctx.fillRect(x, y, size, size);
+    // 2. Subtle etched crystal snowflake watermark behind the title & score
+    ctx.save();
+    ctx.translate(220, 260);
+    ctx.strokeStyle = "rgba(185, 220, 225, 0.08)";
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 6; i += 1) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 3);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -170);
+      ctx.moveTo(0, -108);
+      ctx.lineTo(-34, -142);
+      ctx.moveTo(0, -108);
+      ctx.lineTo(34, -142);
+      ctx.moveTo(0, -64);
+      ctx.lineTo(-22, -88);
+      ctx.moveTo(0, -64);
+      ctx.lineTo(22, -88);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 3. Double gold border + air-mail candy-stripe corners
+    ctx.strokeStyle = "#d9b675";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(20, 20, width - 40, height - 40);
+    ctx.strokeStyle = "rgba(245, 237, 217, 0.36)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(32, 32, width - 64, height - 64);
+
+    // Festive cranberry/ivory airmail stripe ticks along top & bottom edge
+    for (let x = 44; x < width - 56; x += 26) {
+      ctx.fillStyle = (Math.floor(x / 26) % 2 === 0) ? "rgba(165, 34, 53, 0.72)" : "rgba(245, 237, 217, 0.36)";
+      ctx.fillRect(x, 26, 14, 3);
+      ctx.fillRect(x, height - 29, 14, 3);
+    }
+
+    // Scattered delicate stars
+    for (let i = 0; i < 32; i += 1) {
+      const sx = 52 + ((i * 151) % 856);
+      const sy = 50 + ((i * 89) % 490);
+      const ss = i % 5 === 0 ? 3 : 2;
+      ctx.fillStyle = i % 3 === 0 ? "#ffe4a2" : "#b9dce1";
+      ctx.globalAlpha = 0.25 + (i % 4) * 0.14;
+      ctx.fillRect(sx, sy, ss, ss);
     }
     ctx.globalAlpha = 1;
 
+    // 4. Coded ASCII Fairy Christmas Tree on the right side
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 12px ui-monospace, 'SF Mono', Menlo, monospace";
+    const tCols = 29;
+    const tRows = 25;
+    const tMid = (tCols - 1) / 2;
+    const tX0 = 758;
+    const tY0 = 152;
+    const tGlyphs = "#%@*+~oO";
+    const tCanopy = ["#246b4f", "#32845e", "#46a073", "#64b88a"];
+    const tLights = ["#ffe4a2", "#f5edd9", "#e8636c", "#b9dce1"];
+    for (let r = 0; r < tRows; r += 1) {
+      let halfW = 0;
+      let kind = "canopy";
+      if (r <= 2) { halfW = r === 0 ? 0 : r === 1 ? 1.2 : 0.6; kind = "star"; }
+      else if (r <= 20) {
+        const t = (r - 3) / 17;
+        halfW = 1.2 + t * 11.4 + ((r - 3) % 5) * 0.65;
+      } else if (r <= 22) { halfW = 1.6; kind = "trunk"; }
+      else { halfW = r === 23 ? 8.5 : 5.5; kind = "floor"; }
+
+      for (let c = 0; c < tCols; c += 1) {
+        const dx = Math.abs(c - tMid);
+        if (dx > halfW + 0.2) continue;
+        const h = Math.abs(Math.sin(c * 127.1 + r * 311.7) * 43758.5453) % 1;
+        const px = tX0 + (c - tMid) * 9.5;
+        const py = tY0 + r * 13.5;
+        if (kind === "star") {
+          ctx.fillStyle = "#ffe4a2";
+          ctx.fillText(r === 1 ? "@" : "*", px, py);
+        } else if (kind === "trunk") {
+          ctx.fillStyle = h > 0.5 ? "#8c5634" : "#b77e4c";
+          ctx.fillText("#", px, py);
+        } else if (kind === "floor") {
+          if (h < 0.38) continue;
+          ctx.fillStyle = "rgba(255, 228, 162, 0.45)";
+          ctx.fillText(h > 0.72 ? "*" : "·", px, py);
+        } else {
+          const isGarland = Math.abs(((c - tMid) * 0.4 + r) % 5.6 - 2.8) < 0.58 && h > 0.3;
+          ctx.fillStyle = isGarland ? tLights[Math.floor(h * 100) % 4] : tCanopy[Math.floor(h * 4)];
+          ctx.fillText(isGarland ? "O" : tGlyphs[Math.floor(h * tGlyphs.length)], px, py);
+        }
+      }
+    }
+    ctx.restore();
+
+    // 5. Circular vintage North Pole postmark stamp (top-right)
+    ctx.save();
+    ctx.translate(822, 108);
+    ctx.rotate(-0.14);
+    ctx.strokeStyle = "rgba(217, 182, 117, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 44, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(217, 182, 117, 0.82)";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 8px ui-monospace, Menlo, monospace";
+    ctx.fillText("NORTH POLE", 0, -14);
+    ctx.font = "700 10px ui-monospace, Menlo, monospace";
+    ctx.fillText("25 DEC", 0, 0);
+    ctx.font = "700 8px ui-monospace, Menlo, monospace";
+    ctx.fillText("2026 · AIR", 0, 14);
+    // Wavy cancellation lines
+    ctx.strokeStyle = "rgba(217, 182, 117, 0.28)";
+    ctx.lineWidth = 1.2;
+    for (let w = -10; w <= 10; w += 10) {
+      ctx.beginPath();
+      ctx.moveTo(-76, w);
+      ctx.bezierCurveTo(-64, w - 5, -56, w + 5, -45, w);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 6. Left-column frosted Didot header & hero score
     ctx.textAlign = "left";
-    ctx.fillStyle = "#f5edd9";
-    ctx.font = "bold 38px Georgia, serif";
-    ctx.fillText("NOËL", 76, 112);
-    ctx.fillStyle = "#d9b675";
-    ctx.font = "bold 17px Arial, sans-serif";
-    ctx.fillText("CHRISTMAS RUSH", 80, 143);
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "rgba(217, 182, 117, 0.88)";
+    ctx.font = "700 11px ui-monospace, 'SF Mono', Menlo, monospace";
+    ctx.fillText("S Y N A R C H Y   ·   A I R   M A I L", 72, 86);
 
-    drawTree(ctx, 790, 390, 1.65);
+    const logoGrad = ctx.createLinearGradient(0, 96, 0, 162);
+    logoGrad.addColorStop(0, "#f5edd9");
+    logoGrad.addColorStop(1, "#b9dce1");
+    ctx.fillStyle = logoGrad;
+    ctx.font = "900 58px Didot, 'Palatino Linotype', Georgia, serif";
+    ctx.fillText("NOËL", 70, 148);
 
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#f5edd9";
-    ctx.font = "bold 20px Arial, sans-serif";
-    ctx.fillText("MY WINTER RUN", 80, 220);
-    ctx.fillStyle = "#d9b675";
-    ctx.font = "bold 74px Georgia, serif";
-    ctx.fillText(String(run.score).padStart(6, "0"), 76, 322);
-    ctx.fillStyle = "#f5edd9";
-    ctx.font = "bold 16px Arial, sans-serif";
-    ctx.fillText("FINAL SCORE", 82, 352);
+    ctx.fillStyle = "#ffe4a2";
+    ctx.font = "700 14px 'Avenir Next', system-ui, sans-serif";
+    ctx.fillText("CHRISTMAS RUSH  ·  " + mode, 74, 174);
 
-    ctx.fillStyle = "#f5edd9";
-    ctx.font = "bold 19px Arial, sans-serif";
-    ctx.fillText(world, 80, 418);
+    // Subtle divider line
+    ctx.strokeStyle = "rgba(217, 182, 117, 0.42)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(72, 194);
+    ctx.lineTo(548, 194);
+    ctx.stroke();
+
+    ctx.fillStyle = "#9fd0d9";
+    ctx.font = "700 11px ui-monospace, 'SF Mono', Menlo, monospace";
+    ctx.fillText("FINAL SCORE  ·  " + world, 72, 224);
+
+    ctx.fillStyle = "#ffe4a2";
+    ctx.font = "900 76px Didot, 'Palatino Linotype', Georgia, serif";
+    ctx.fillText(String(score).padStart(6, "0"), 68, 298);
+
     ctx.fillStyle = "#c2d0c2";
-    ctx.font = "16px Arial, sans-serif";
-    ctx.fillText(vehicle, 80, 448);
-    ctx.fillText(mode, 80, 478);
+    ctx.font = "600 15px ui-monospace, 'SF Mono', Menlo, monospace";
+    ctx.fillText(vehicle + "  ·  " + recordLabel, 72, 330);
 
+    // 7. Full 4-stat run strip
+    const stats = [
+      { label: "DISTANCE", value: distance + " m" },
+      { label: "CANDIES", value: String(candies) },
+      { label: "MAX COMBO", value: "×" + bestCombo },
+      { label: "EDITION", value: "2026" }
+    ];
+    for (let i = 0; i < stats.length; i += 1) {
+      const bx = 72 + i * 122;
+      const by = 362;
+      ctx.fillStyle = "rgba(7, 22, 16, 0.72)";
+      ctx.fillRect(bx, by, 112, 62);
+      ctx.strokeStyle = "rgba(185, 220, 225, 0.36)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, by, 112, 62);
+      ctx.fillStyle = "#9fd0d9";
+      ctx.font = "700 9px ui-monospace, Menlo, monospace";
+      ctx.fillText(stats[i].label, bx + 12, by + 22);
+      ctx.fillStyle = "#f5edd9";
+      ctx.font = "700 20px ui-monospace, 'SF Mono', Menlo, monospace";
+      ctx.fillText(stats[i].value, bx + 12, by + 48);
+    }
+
+    // 8. Handwritten Bradley Hand signature + properly padded footer (safe above y=566!)
+    ctx.textAlign = "left";
     ctx.fillStyle = "#d9b675";
-    ctx.font = "bold 18px Arial, sans-serif";
-    ctx.fillText(recordLabel, 80, 525);
+    ctx.font = "600 20px 'Bradley Hand', 'Segoe Print', Georgia, cursive";
+    ctx.fillText("Made with ♥ in the North Pole", 72, 534);
 
     ctx.textAlign = "right";
-    ctx.fillStyle = "#c2d0c2";
-    ctx.font = "13px Arial, sans-serif";
-    ctx.fillText("AN OFFLINE CHRISTMAS CHALLENGE", 875, 548);
-    ctx.fillText("TEAM SYNARCHY · NOËL ARCADE", 875, 570);
+    ctx.fillStyle = "rgba(194, 208, 194, 0.85)";
+    ctx.font = "700 11px ui-monospace, Menlo, monospace";
+    ctx.fillText("AN OFFLINE CHRISTMAS CHALLENGE", width - 56, 520);
+    ctx.fillStyle = "#ffe4a2";
+    ctx.fillText("TEAM SYNARCHY · NOËL ARCADE", width - 56, 540);
     return true;
   }
 
@@ -4056,6 +4217,9 @@
 
     const run = {
       score,
+      distance: Number.isFinite(Number(detail.distance)) ? Math.max(0, Math.floor(Number(detail.distance))) : 0,
+      candies: Number.isFinite(Number(detail.candies)) ? Math.max(0, Math.floor(Number(detail.candies))) : 0,
+      bestCombo: Number.isFinite(Number(detail.bestCombo)) ? Math.max(1, Math.floor(Number(detail.bestCombo))) : 1,
       worldId: detail.worldId,
       vehicleId: detail.vehicleId,
       gameMode: activeRun.gameMode,
