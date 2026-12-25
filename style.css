@@ -1915,3 +1915,13 @@ body.is-arcade .frost-footer-horizon {
   background: linear-gradient(180deg, #215149, #153932);
   border-color: #ffe4a2;
 }
+
+/* Final release polish — title contrast and compact mobile game controls. */
+.crest-snowflake { opacity: 0.15 !important; }
+
+@media (max-width: 760px) {
+  .game-screen .hud { grid-template-columns: repeat(5, 1fr) !important; gap: 4px !important; }
+  .game-screen .hud .stat { padding: 6px 2px !important; min-width: 0; }
+  .game-screen .hud dd { font-size: 14px !important; }
+  .game-controls .control-button { min-height: 96px !important; }
+}
