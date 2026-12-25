@@ -7,7 +7,8 @@ NOËL — Christmas Rush is a browser-based arcade game built with **HTML, CSS a
 The project is designed to run directly in a modern browser. It does not require a package manager, build step, backend, account, external game framework or runtime network service.
 
 **Play:** https://absolutekarthik.github.io/noel-christmas-rush/  
-**Repository:** https://github.com/AbsoluteKarthik/noel-christmas-rush
+**Repository:** https://github.com/AbsoluteKarthik/noel-christmas-rush  
+**Project presentation:** https://docs.google.com/presentation/d/1MryzS2q0BAXFhkD5OLBjko_I8YlPrEyX/edit?usp=sharing
 
 ---
 
@@ -143,7 +144,8 @@ noel-christmas-rush/
 ├── index.html   # Page structure, menus, screens, controls and game canvases
 ├── style.css    # Visual design, layout, animation and responsive styling
 ├── script.js    # Game engine, rendering, input, modes and local game systems
-└── README.md    # Project documentation
+└── docs/
+    └── README.md  # Project documentation
 ```
 
 ### File responsibilities
@@ -153,7 +155,7 @@ noel-christmas-rush/
 | `index.html` | Defines the home screen, game screen, instructions, local duel, challenge lobby, result views, leaderboard, achievements and postcard interface. |
 | `style.css` | Defines the Christmas arcade cabinet appearance, screen layouts, menus, HUD, controls, responsive behavior and visual effects. |
 | `script.js` | Contains the game simulation, procedural drawing, input handling, state transitions, scoring, audio feedback, storage and supporting game systems. |
-| `README.md` | Explains the project, setup, gameplay and implementation at a high level. |
+| `docs/README.md` | Explains the project, setup, gameplay and implementation at a high level. |
 
 There is no separate assets directory in the current project. The main game artwork is drawn procedurally using Canvas and CSS; interface icons and decorative elements are implemented in the page markup and styles.
 
@@ -279,6 +281,14 @@ Avoid introducing frameworks, external runtime dependencies or services without 
 ## Team
 
 **Team SYNARCHY**  
+
+| Team member | Student ID |
+| --- | --- |
+| KARTHIK SWAMY | `2392608036` |
+| Arnav Patel | `2392608166` |
+| Sulaksh Parode | `2392608177` |
+| Kalpit Kshirsagar | `2392608120` |
+
 Project: **NOËL — Christmas Rush**  
 Event: **B/STACK GAME-I-THON · Christmas Edition**
 
