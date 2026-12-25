@@ -1763,3 +1763,12 @@ body.is-arcade .frost-footer-horizon {
 @media (prefers-reduced-motion: reduce) {
   .north-pole-heart { animation: none !important; }
 }
+
+/* Handwritten signature style for topbar edition label (matches Caveat/Bradley Hand vibe). */
+.edition-tag {
+  font: 600 18px/1 "Caveat", "Bradley Hand", "Segoe Print", cursive;
+  letter-spacing: 0.03em;
+  color: rgba(245, 237, 217, 0.88);
+  text-transform: none;
+  text-shadow: 0 2px 8px rgba(7, 22, 16, 0.85);
+}
