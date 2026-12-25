@@ -29,7 +29,7 @@
       <span class="brand-word">NOËL</span>
     </a>
     <div class="topbar-right">
-      <span class="edition-tag">CHRISTMAS EDITION · 2026</span>
+      <span class="edition-tag">christmas edition · 2026</span>
       
     </div>
   </header>
@@ -249,10 +249,10 @@
       <h2>HOW TO PLAY</h2>
       <p class="section-copy">Catch the Christmas magic. Dodge the trouble. Make this your best run yet.</p>
       <div class="instruction-grid">
-        <div class="instruction-tile"><strong>← →</strong><span>MOVE LEFT / RIGHT</span></div>
-        <div class="instruction-tile"><strong>SPACE</strong><span>PAUSE / RESUME</span></div>
-        <div class="instruction-tile"><strong>🍬</strong><span>COLLECT PEPPERMINTS</span></div>
-        <div class="instruction-tile"><strong>✦</strong><span>BUILD YOUR COMBO</span></div>
+        <div class="instruction-tile"><div class="keycap-row" aria-hidden="true"><kbd class="keycap">←</kbd><kbd class="keycap">→</kbd></div><span>MOVE LEFT / RIGHT</span></div>
+        <div class="instruction-tile"><div class="keycap-row" aria-hidden="true"><kbd class="keycap keycap-wide">SPACE</kbd></div><span>PAUSE / RESUME</span></div>
+        <div class="instruction-tile"><div class="candy-badge" aria-hidden="true"></div><span>COLLECT PEPPERMINTS</span></div>
+        <div class="instruction-tile"><strong class="combo-badge">×8</strong><span>BUILD YOUR COMBO</span></div>
       </div>
       <section class="practice-panel" aria-labelledby="practice-title">
         <h3 id="practice-title">TRY THE CONTROLS</h3>
@@ -454,9 +454,9 @@
         <button id="duel-next-button" class="action-button" type="button">PLAYER 2 READY</button>
       </div>
       <div id="arcade-score-entry">
-        <label class="name-label" for="player-name">ENTER THREE LETTERS</label>
-        <input id="player-name" type="text" maxlength="3" minlength="3" pattern="[A-Za-z]{3}" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC" aria-describedby="player-name-help save-score-status" required>
-        <p id="player-name-help" class="name-help">USE THREE LETTERS (A–Z).</p>
+        <label class="name-label" for="player-name">ENTER YOUR NAME</label>
+        <input id="player-name" type="text" maxlength="24" minlength="1" pattern="[A-Za-z0-9 ._\-]{1,24}" inputmode="text" autocapitalize="words" autocomplete="name" spellcheck="false" placeholder="Arnav Patel" aria-describedby="player-name-help save-score-status" required>
+        <p id="player-name-help" class="name-help">UP TO 24 CHARACTERS (LETTERS, NUMBERS, SPACES).</p>
         <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
         <p id="save-score-status" class="score-save-status" role="status" aria-live="polite"></p>
       </div>

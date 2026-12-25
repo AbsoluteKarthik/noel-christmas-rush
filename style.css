@@ -1563,13 +1563,77 @@ body.is-arcade .frost-footer-horizon {
   }
 }
 
-/* Coded ASCII Fairy Christmas Tree inside the achievement showcase. */
+/* Coded ASCII Fairy Christmas Tree inside the achievement showcase (seamless float + theme dots + progress bars). */
+.achievement-overview {
+  border-color: rgba(185, 220, 225, 0.34);
+  background: linear-gradient(155deg, rgba(11, 25, 41, 0.86), rgba(7, 22, 16, 0.94));
+  box-shadow: 0 12px 32px rgba(2, 10, 14, 0.5), inset 0 1px 0 rgba(245, 237, 217, 0.08);
+}
+#achievement-title {
+  background: linear-gradient(180deg, #F5EDD9 0%, #B9DCE1 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 .achievement-tree.has-coded-tree {
-  border-radius: 6px;
-  border: 1px solid rgba(217, 182, 117, 0.25);
-  background:
-    radial-gradient(ellipse at 50% 62%, rgba(255, 228, 162, 0.08), transparent 62%),
-    linear-gradient(180deg, rgba(6, 17, 14, 0.92), rgba(7, 22, 16, 0.98));
+  border: 0;
+  background: transparent;
+}
+.tree-theme-dots {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(7, 22, 16, 0.72);
+  border: 1px solid rgba(185, 220, 225, 0.28);
+}
+.tree-theme-dot {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(245, 237, 217, 0.35);
+  background: var(--dot-color);
+  cursor: pointer;
+  opacity: 0.72;
+  transition: transform 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
+}
+.tree-theme-dot:hover,
+.tree-theme-dot.is-active {
+  opacity: 1;
+  transform: scale(1.25);
+  border-color: #f5edd9;
+  box-shadow: 0 0 10px var(--dot-color);
+}
+.achievement-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.achievement-card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  width: var(--progress, 0%);
+  background: linear-gradient(90deg, #b9dce1, #ffe4a2);
+  transition: width 0.4s ease;
+}
+.achievement-card.is-unlocked::after {
+  width: 100%;
+  background: linear-gradient(90deg, #d9b675, #ffe4a2, #d9b675);
+}
+.achievement-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 228, 162, 0.65);
+  box-shadow: 0 8px 20px rgba(2, 10, 8, 0.45);
 }
 .achievement-tree.has-coded-tree .tree-star,
 .achievement-tree.has-coded-tree .tree-layer,
@@ -1698,4 +1762,156 @@ body.is-arcade .frost-footer-horizon {
 }
 @media (prefers-reduced-motion: reduce) {
   .north-pole-heart { animation: none !important; }
+}
+
+/* Handwritten signature style for topbar edition label (matches Caveat/Bradley Hand vibe). */
+.edition-tag {
+  font: 600 18px/1 "Caveat", "Bradley Hand", "Segoe Print", cursive;
+  letter-spacing: 0.03em;
+  color: rgba(245, 237, 217, 0.88);
+  text-transform: none;
+  text-shadow: 0 2px 8px rgba(7, 22, 16, 0.85);
+}
+
+/* How To Play — Frosted Keycaps + spinning peppermint + frosted glass practice track. */
+#instructions-screen h2 {
+  background: linear-gradient(180deg, #F5EDD9 0%, #B9DCE1 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+#instructions-screen .section-copy {
+  font: 600 19px/1.35 "Bradley Hand", "Segoe Print", "Caveat", cursive;
+  color: #f5edd9;
+}
+.instruction-grid {
+  width: min(100%, 660px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.instruction-tile {
+  justify-items: center;
+  align-content: center;
+  min-height: 108px;
+  padding: 16px 10px;
+  border-radius: 6px;
+  border-color: rgba(185, 220, 225, 0.32);
+  background: linear-gradient(160deg, rgba(11, 25, 41, 0.82), rgba(7, 22, 16, 0.92));
+  box-shadow: inset 0 1px 0 rgba(245, 237, 217, 0.08), 0 8px 18px rgba(2, 10, 8, 0.35);
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+.instruction-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(217, 182, 117, 0.65);
+}
+.keycap-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font: 700 13px/1 var(--pixel);
+  color: #f5edd9;
+  background: linear-gradient(180deg, #1b3b34, #0d211d);
+  border: 1px solid rgba(185, 220, 225, 0.52);
+  box-shadow: 0 3px 0 #050f0d, inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.keycap-wide { min-width: 74px; font-size: 11px; letter-spacing: 0.08em; }
+@keyframes candy-spin {
+  to { transform: rotate(360deg); }
+}
+.candy-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#f5edd9 0deg 45deg, #a52235 45deg 90deg);
+  border: 1.5px solid rgba(255, 228, 162, 0.8);
+  box-shadow: 0 0 14px rgba(255, 228, 162, 0.42);
+  animation: candy-spin 8s linear infinite;
+}
+.combo-badge {
+  color: #7be0b8 !important;
+  font: 900 28px/1 var(--pixel) !important;
+  text-shadow: 0 0 14px rgba(123, 224, 184, 0.45);
+}
+.practice-panel {
+  max-width: 520px;
+  border-radius: 8px;
+  border-color: rgba(185, 220, 225, 0.34);
+  background: linear-gradient(160deg, rgba(11, 25, 41, 0.84), rgba(7, 22, 16, 0.94));
+  box-shadow: 0 12px 28px rgba(2, 10, 14, 0.48), inset 0 1px 0 rgba(245, 237, 217, 0.08);
+}
+.practice-track {
+  border-radius: 4px;
+  border-color: rgba(217, 182, 117, 0.65);
+  background: linear-gradient(180deg, #1b3840, #2c5250);
+  box-shadow: inset 0 0 22px rgba(4, 14, 16, 0.55);
+}
+@media (max-width: 640px) {
+  .instruction-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .candy-badge { animation: none !important; }
+  .instruction-tile { transition: none !important; }
+}
+
+/* Frosted Ice Glass GAME OVER screen + wide full-name entry. */
+#game-over-screen h2 {
+  background: linear-gradient(180deg, #F5EDD9 0%, #B9DCE1 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+#game-over-screen .section-copy {
+  font: 600 19px/1.35 "Bradley Hand", "Segoe Print", "Caveat", cursive;
+  color: #f5edd9;
+}
+#game-over-screen .final-score {
+  width: min(100%, 420px);
+  border-radius: 8px;
+  border-color: rgba(185, 220, 225, 0.36);
+  background: linear-gradient(155deg, rgba(11, 25, 41, 0.88), rgba(7, 22, 16, 0.94));
+  box-shadow: 0 12px 28px rgba(2, 10, 14, 0.48), inset 0 1px 0 rgba(245, 237, 217, 0.08);
+}
+#game-over-screen .final-score strong {
+  color: #ffe4a2;
+  font-size: clamp(42px, 6vw, 58px);
+  text-shadow: 0 0 22px rgba(255, 228, 162, 0.35);
+}
+#game-over-screen .run-summary {
+  width: min(100%, 420px);
+  margin: 0 auto 18px;
+  padding: 12px 16px;
+  border-radius: 6px;
+  border: 1px solid rgba(185, 220, 225, 0.24);
+  background: rgba(7, 22, 16, 0.56);
+}
+#player-name {
+  width: min(100%, 380px);
+  border-radius: 6px;
+  border: 1.5px solid rgba(217, 182, 117, 0.72);
+  background: rgba(7, 22, 16, 0.88);
+  font: 700 16px/1.2 var(--pixel);
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 14px rgba(217, 182, 117, 0.14);
+}
+#player-name:focus {
+  border-color: #ffe4a2;
+  box-shadow: 0 0 18px rgba(255, 228, 162, 0.32);
+}
+#restart-button {
+  background: linear-gradient(180deg, #193d37, #102b25);
+  border-color: rgba(185, 220, 225, 0.62);
+  color: #ffe4a2;
+}
+#restart-button:hover {
+  background: linear-gradient(180deg, #215149, #153932);
+  border-color: #ffe4a2;
 }
