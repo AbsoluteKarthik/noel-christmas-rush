@@ -2835,7 +2835,7 @@
   const STORAGE_KEY = "noel.leaderboard.v1";
   const MAX_ENTRIES = 10;
   const MAX_SAVED_RUN_IDS = 1000;
-  const INITIALS_PATTERN = /^[A-Z]{3}$/;
+  const INITIALS_PATTERN = /^[A-Za-z0-9 ._-]{1,24}$/;
 
   let entries = [];
   let savedRunIds = [];
@@ -3021,7 +3021,7 @@
   function handleInitialsInput() {
     const input = byId("player-name");
     if (!input) return;
-    input.value = input.value.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase();
+    input.value = input.value.replace(/[^a-z0-9 ._-]/gi, "").slice(0, 24);
   }
 
   function handleGameOver(event) {
@@ -3065,7 +3065,7 @@
 
     setStatus(alreadySaved
       ? "THIS RUN HAS ALREADY BEEN SAVED."
-      : "DEFAULT INITIALS: YOU. EDIT THEM, OR RESTART / RETURN HOME TO SAVE.");
+      : "EDIT YOUR NAME, OR RESTART / RETURN HOME TO SAVE.");
   }
 
   function saveScore() {
@@ -3078,11 +3078,11 @@
       return;
     }
 
-    const initials = input ? input.value.trim().toUpperCase() : "";
+    const initials = input ? input.value.trim().replace(/\s+/g, " ") : "";
     if (!INITIALS_PATTERN.test(initials)) {
-      setStatus("ENTER EXACTLY THREE LETTERS (A–Z).");
+      setStatus("ENTER A VALID NAME (1–24 CHARACTERS).");
       if (input) {
-        input.setCustomValidity("Enter exactly three letters from A to Z.");
+        input.setCustomValidity("Enter 1 to 24 characters using letters, numbers, spaces, dots, dashes, or underscores.");
         input.reportValidity();
         input.focus();
       }

@@ -454,9 +454,9 @@
         <button id="duel-next-button" class="action-button" type="button">PLAYER 2 READY</button>
       </div>
       <div id="arcade-score-entry">
-        <label class="name-label" for="player-name">ENTER THREE LETTERS</label>
-        <input id="player-name" type="text" maxlength="3" minlength="3" pattern="[A-Za-z]{3}" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC" aria-describedby="player-name-help save-score-status" required>
-        <p id="player-name-help" class="name-help">USE THREE LETTERS (A–Z).</p>
+        <label class="name-label" for="player-name">ENTER YOUR NAME</label>
+        <input id="player-name" type="text" maxlength="24" minlength="1" pattern="[A-Za-z0-9 ._\-]{1,24}" inputmode="text" autocapitalize="words" autocomplete="name" spellcheck="false" placeholder="Arnav Patel" aria-describedby="player-name-help save-score-status" required>
+        <p id="player-name-help" class="name-help">UP TO 24 CHARACTERS (LETTERS, NUMBERS, SPACES).</p>
         <button id="save-score-button" class="action-button" type="button">SAVE SCORE</button>
         <p id="save-score-status" class="score-save-status" role="status" aria-live="polite"></p>
       </div>
