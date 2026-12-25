@@ -1563,13 +1563,77 @@ body.is-arcade .frost-footer-horizon {
   }
 }
 
-/* Coded ASCII Fairy Christmas Tree inside the achievement showcase. */
+/* Coded ASCII Fairy Christmas Tree inside the achievement showcase (seamless float + theme dots + progress bars). */
+.achievement-overview {
+  border-color: rgba(185, 220, 225, 0.34);
+  background: linear-gradient(155deg, rgba(11, 25, 41, 0.86), rgba(7, 22, 16, 0.94));
+  box-shadow: 0 12px 32px rgba(2, 10, 14, 0.5), inset 0 1px 0 rgba(245, 237, 217, 0.08);
+}
+#achievement-title {
+  background: linear-gradient(180deg, #F5EDD9 0%, #B9DCE1 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 .achievement-tree.has-coded-tree {
-  border-radius: 6px;
-  border: 1px solid rgba(217, 182, 117, 0.25);
-  background:
-    radial-gradient(ellipse at 50% 62%, rgba(255, 228, 162, 0.08), transparent 62%),
-    linear-gradient(180deg, rgba(6, 17, 14, 0.92), rgba(7, 22, 16, 0.98));
+  border: 0;
+  background: transparent;
+}
+.tree-theme-dots {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(7, 22, 16, 0.72);
+  border: 1px solid rgba(185, 220, 225, 0.28);
+}
+.tree-theme-dot {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(245, 237, 217, 0.35);
+  background: var(--dot-color);
+  cursor: pointer;
+  opacity: 0.72;
+  transition: transform 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
+}
+.tree-theme-dot:hover,
+.tree-theme-dot.is-active {
+  opacity: 1;
+  transform: scale(1.25);
+  border-color: #f5edd9;
+  box-shadow: 0 0 10px var(--dot-color);
+}
+.achievement-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.achievement-card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  width: var(--progress, 0%);
+  background: linear-gradient(90deg, #b9dce1, #ffe4a2);
+  transition: width 0.4s ease;
+}
+.achievement-card.is-unlocked::after {
+  width: 100%;
+  background: linear-gradient(90deg, #d9b675, #ffe4a2, #d9b675);
+}
+.achievement-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 228, 162, 0.65);
+  box-shadow: 0 8px 20px rgba(2, 10, 8, 0.45);
 }
 .achievement-tree.has-coded-tree .tree-star,
 .achievement-tree.has-coded-tree .tree-layer,

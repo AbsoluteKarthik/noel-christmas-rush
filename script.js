@@ -5791,12 +5791,97 @@
       phase: i * 1.1
     }));
 
-    const canopyColors = ["#1e5e46", "#2c7a56", "#3f966a", "#5cb382"];
-    const lightColors = ["#ffe4a2", "#f5edd9", "#e8636c", "#b9dce1"];
+    const TREE_THEMES = {
+      fairy: {
+        name: "Fairy",
+        dot: "#ffe4a2",
+        aura: "rgba(255, 228, 162, 0.16)",
+        canopy: ["#1e5e46", "#2c7a56", "#3f966a", "#5cb382"],
+        lights: ["#ffe4a2", "#f5edd9", "#e8c47a", "#fff3cc"],
+        star: ["#fff5d6", "#ffe4a2"]
+      },
+      classic: {
+        name: "Classic",
+        dot: "#d9474f",
+        aura: "rgba(165, 34, 53, 0.18)",
+        canopy: ["#184e39", "#246b4c", "#31845d", "#4ca074"],
+        lights: ["#e85d66", "#ffe4a2", "#f5edd9", "#d9474f"],
+        star: ["#ffe4a2", "#f5edd9"]
+      },
+      snowy: {
+        name: "Snowy",
+        dot: "#b9dce1",
+        aura: "rgba(185, 220, 225, 0.20)",
+        canopy: ["#264e5e", "#386b7d", "#5b92a3", "#8ec3d1"],
+        lights: ["#f5edd9", "#b9dce1", "#d9f0f5", "#e8f8fc"],
+        star: ["#ffffff", "#b9dce1"]
+      },
+      aurora: {
+        name: "Aurora",
+        dot: "#7be0b8",
+        aura: "rgba(123, 224, 184, 0.20)",
+        canopy: ["#124d4c", "#1d6e66", "#319484", "#5ac4a8"],
+        lights: ["#7be0b8", "#b9dce1", "#ffe4a2", "#9cf5d0"],
+        star: ["#d9fff0", "#7be0b8"]
+      }
+    };
+    let activeThemeKey = "fairy";
+
+    // Live theme-switcher dots below the coded tree (matches xmasqr style)
+    const themeBar = document.createElement("div");
+    themeBar.className = "tree-theme-dots";
+    themeBar.setAttribute("role", "group");
+    themeBar.setAttribute("aria-label", "Christmas tree light theme");
+    Object.keys(TREE_THEMES).forEach((key) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tree-theme-dot" + (key === activeThemeKey ? " is-active" : "");
+      btn.dataset.theme = key;
+      btn.title = TREE_THEMES[key].name;
+      btn.setAttribute("aria-label", TREE_THEMES[key].name + " tree lights");
+      btn.style.setProperty("--dot-color", TREE_THEMES[key].dot);
+      btn.addEventListener("click", () => {
+        activeThemeKey = key;
+        themeBar.querySelectorAll(".tree-theme-dot").forEach((b) => b.classList.toggle("is-active", b.dataset.theme === key));
+        drawFrame(0);
+      });
+      themeBar.appendChild(btn);
+    });
+    host.appendChild(themeBar);
 
     let rafId = 0;
     let lastTime = 0;
     let elapsed = 0;
+
+    function syncAchievementCopyAndBars() {
+      const list = host.querySelectorAll(".tree-ornaments li");
+      const total = list.length || 8;
+      const unlocked = host.querySelectorAll(".tree-ornaments li.is-unlocked").length;
+      const recentEl = byId("achievement-recent");
+      if (recentEl && /your first ornament is waiting/i.test(recentEl.textContent || "")) {
+        if (unlocked >= total) {
+          recentEl.textContent = "Tree complete — Christmas Legend!";
+        } else if (unlocked > 0) {
+          const left = total - unlocked;
+          recentEl.textContent = left + " more " + (left === 1 ? "ornament" : "ornaments") + " to light the full tree!";
+        }
+      }
+      // Compute crisp visual progress bar percentage on every achievement card
+      const cards = screen.querySelectorAll(".achievement-card");
+      cards.forEach((card) => {
+        if (card.classList.contains("is-unlocked")) {
+          card.style.setProperty("--progress", "100%");
+          return;
+        }
+        const countEl = card.querySelector(".achievement-card-count");
+        const m = (countEl ? countEl.textContent : "").match(/(\d+)\s*\/\s*(\d+)/);
+        if (m) {
+          const cur = Number(m[1]);
+          const max = Math.max(1, Number(m[2]));
+          card.style.setProperty("--progress", Math.min(100, Math.round((cur / max) * 100)) + "%");
+        }
+      });
+    }
 
     function getUnlockedRatio() {
       const list = host.querySelectorAll(".tree-ornaments li");
@@ -5806,6 +5891,7 @@
     }
 
     function drawFrame(dt) {
+      const theme = TREE_THEMES[activeThemeKey] || TREE_THEMES.fairy;
       const rect = host.getBoundingClientRect();
       const w = Math.max(200, Math.round(rect.width || 280));
       const h = Math.max(240, Math.round(rect.height || 340));
@@ -5817,10 +5903,10 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      // Soft ambient golden aura behind the coded tree
-      const glow = ctx.createRadialGradient(w * 0.5, h * 0.56, 10, w * 0.5, h * 0.56, w * 0.58);
-      glow.addColorStop(0, "rgba(255, 228, 162, 0.14)");
-      glow.addColorStop(0.55, "rgba(63, 150, 106, 0.10)");
+      // Soft ambient radial aura behind the floating coded tree
+      const glow = ctx.createRadialGradient(w * 0.5, h * 0.52, 10, w * 0.5, h * 0.52, w * 0.58);
+      glow.addColorStop(0, theme.aura);
+      glow.addColorStop(0.58, "rgba(63, 150, 106, 0.08)");
       glow.addColorStop(1, "rgba(7, 22, 16, 0)");
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, w, h);
@@ -5828,9 +5914,9 @@
       const reduce = Boolean(motionQuery && motionQuery.matches);
       const ratio = getUnlockedRatio();
       const cellW = w / (COLS + 2);
-      const cellH = (h - 24) / (ROWS + 1);
+      const cellH = (h - 46) / (ROWS + 1);
       const startX = cellW * 1.5;
-      const startY = 18;
+      const startY = 16;
       ctx.font = "700 " + Math.max(8, Math.round(cellH * 0.98)) + "px ui-monospace, 'SF Mono', Menlo, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -5842,20 +5928,20 @@
         const pulse = reduce ? 0.9 : 0.45 + 0.55 * Math.abs(Math.sin(elapsed * 2.2 + cell.phase));
         if (cell.kind === "star") {
           ctx.globalAlpha = 0.78 + pulse * 0.22;
-          ctx.fillStyle = pulse > 0.72 ? "#fff5d6" : "#ffe4a2";
+          ctx.fillStyle = pulse > 0.72 ? theme.star[0] : theme.star[1];
         } else if (cell.kind === "trunk") {
           ctx.globalAlpha = 0.88;
           ctx.fillStyle = cell.ch === "#" ? "#8c5634" : "#b77e4c";
         } else if (cell.kind === "floor") {
           ctx.globalAlpha = (0.16 + 0.28 * ratio) * pulse;
-          ctx.fillStyle = "#ffe4a2";
+          ctx.fillStyle = theme.star[1];
         } else if (cell.kind === "light") {
           const lit = (cell.c + cell.r) % 10 <= Math.max(2, Math.round(ratio * 10));
           ctx.globalAlpha = lit ? 0.65 + pulse * 0.35 : 0.28 + pulse * 0.15;
-          ctx.fillStyle = lit ? lightColors[cell.colorIdx] : "#2b6b50";
+          ctx.fillStyle = lit ? theme.lights[cell.colorIdx] : "#2b6b50";
         } else {
           ctx.globalAlpha = 0.56 + pulse * 0.34;
-          ctx.fillStyle = canopyColors[cell.shade];
+          ctx.fillStyle = theme.canopy[cell.shade];
         }
         ctx.fillText(cell.ch, px, py);
       }
@@ -5894,7 +5980,9 @@
     }
 
     function sync() {
+      syncAchievementCopyAndBars();
       if (screen.hidden) { stop(); return; }
+      window.setTimeout(syncAchievementCopyAndBars, 80);
       drawFrame(0);
       if (canAnimate()) {
         if (!rafId) rafId = window.requestAnimationFrame(tick);
